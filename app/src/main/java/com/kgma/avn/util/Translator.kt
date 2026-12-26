@@ -52,7 +52,17 @@ data class AppStrings(
     val refreshing: String,
     val signOut: String,
     val tapBarHint: String,
-    val openJournal: String
+    val openJournal: String,
+    val bySubject: String,
+    val byDate: String,
+    val check: String,
+    val weekBrowser: String,
+    val allMarks: String,
+    val absentee: String,
+    val hoursLabel: String,
+    val missedLabel: String,
+    val hrsUnit: String,
+    val fetchGithub: String
 ) {
     companion object {
         fun of(lang: AppLanguage): AppStrings = if (lang == AppLanguage.RU) {
@@ -97,7 +107,17 @@ data class AppStrings(
                 refreshing = "Обновление...",
                 signOut = "Выход",
                 tapBarHint = "Нажмите на столбец, чтобы увидеть предмет; нажмите снова для журнала",
-                openJournal = "Журнал"
+                openJournal = "Журнал",
+                bySubject = "По предмету",
+                byDate = "По дате",
+                check = "Проверить",
+                weekBrowser = "Выбор недели",
+                allMarks = "Все",
+                absentee = "Пропуски (н/б)",
+                hoursLabel = "Часы",
+                missedLabel = "Пропущено",
+                hrsUnit = "ч.",
+                fetchGithub = "Проверить обновления на GitHub"
             )
         } else {
             AppStrings(
@@ -141,7 +161,17 @@ data class AppStrings(
                 refreshing = "Refreshing...",
                 signOut = "Logout",
                 tapBarHint = "Tap a bar to see subject details, tap again to open its Journal",
-                openJournal = "Journal"
+                openJournal = "Journal",
+                bySubject = "By Subject",
+                byDate = "By Date",
+                check = "Check",
+                weekBrowser = "Week Browser",
+                allMarks = "All",
+                absentee = "Absentee",
+                hoursLabel = "Hours",
+                missedLabel = "Missed",
+                hrsUnit = "hrs",
+                fetchGithub = "Fetch Latest from GitHub"
             )
         }
     }

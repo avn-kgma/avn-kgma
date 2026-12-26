@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -55,10 +57,22 @@ import androidx.compose.ui.unit.dp
 import com.kgma.avn.api.JournalEntry
 import com.kgma.avn.api.VmOption
 import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppStrings
+import com.kgma.avn.util.Translator
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+private enum class MarkFilter(val key: String) {
+    ALL("all"),
+    ABSENTEE("absentee"),
+    FIVE("5"),
+    FOUR("4"),
+    THREE("3"),
+    TWO("2"),
+    ONE("1")
+}
 
 @Composable
 fun JournalScreen(viewModel: AvnViewModel) {
@@ -86,6 +100,19 @@ fun JournalScreen(viewModel: AvnViewModel) {
     val selTeacher by viewModel.selTeacher.collectAsState()
 
     var byDateMode by remember { mutableStateOf(false) }
+    var markFilter by remember { mutableStateOf(MarkFilter.ALL) }
+
+    val filteredEntries = remember(entries, markFilter) {
+        when (markFilter) {
+            MarkFilter.ALL -> entries
+            MarkFilter.ABSENTEE -> entries.filter { it.otsenka.trim().toIntOrNull() == null || it.missedHours > 0 }
+            MarkFilter.FIVE -> entries.filter { it.otsenka.trim() == "5" }
+            MarkFilter.FOUR -> entries.filter { it.otsenka.trim() == "4" }
+            MarkFilter.THREE -> entries.filter { it.otsenka.trim() == "3" }
+            MarkFilter.TWO -> entries.filter { it.otsenka.trim() == "2" }
+            MarkFilter.ONE -> entries.filter { it.otsenka.trim() == "1" }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -97,12 +124,12 @@ fun JournalScreen(viewModel: AvnViewModel) {
                 FilterChip(
                     selected = !byDateMode,
                     onClick = { byDateMode = false },
-                    label = { Text("By Subject") }
+                    label = { Text(str.bySubject) }
                 )
                 FilterChip(
                     selected = byDateMode,
                     onClick = { byDateMode = true },
-                    label = { Text("By Date") }
+                    label = { Text(str.byDate) }
                 )
             }
         }
@@ -115,16 +142,16 @@ fun JournalScreen(viewModel: AvnViewModel) {
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VmDropdown(str.year, selYear, years, Modifier.weight(1f)) { viewModel.selectVmYear(it) }
-                        VmDropdown(str.term, selHalfYear, halfYears, Modifier.weight(1f)) { viewModel.selectVmHalfYear(it) }
+                        VmDropdown(str.year, selYear, years, lang, Modifier.weight(1f)) { viewModel.selectVmYear(it) }
+                        VmDropdown(str.term, selHalfYear, halfYears, lang, Modifier.weight(1f)) { viewModel.selectVmHalfYear(it) }
                     }
-                    VmDropdown(str.semester, selSemester, semesters, Modifier.fillMaxWidth()) { viewModel.selectVmSemester(it) }
+                    VmDropdown(str.semester, selSemester, semesters, lang, Modifier.fillMaxWidth()) { viewModel.selectVmSemester(it) }
 
                     if (!byDateMode) {
-                        VmDropdown(str.subject, selDiscipline, disciplines, Modifier.fillMaxWidth()) { viewModel.selectVmDiscipline(it) }
+                        VmDropdown(str.subject, selDiscipline, disciplines, lang, Modifier.fillMaxWidth()) { viewModel.selectVmDiscipline(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            VmDropdown(str.classType, selLessonType, lessonTypes, Modifier.weight(1f)) { viewModel.selectVmLessonType(it) }
-                            VmDropdown(str.teacher, selTeacher, teachers, Modifier.weight(1f)) { viewModel.selectVmTeacher(it) }
+                            VmDropdown(str.classType, selLessonType, lessonTypes, lang, Modifier.weight(1f)) { viewModel.selectVmLessonType(it) }
+                            VmDropdown(str.teacher, selTeacher, teachers, lang, Modifier.weight(1f)) { viewModel.selectVmTeacher(it) }
                         }
                     } else {
                         val fmtDisplay = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
@@ -156,7 +183,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
                                 onClick = { viewModel.fetchJournalByDate(selectedDate) },
                                 enabled = !isLoadingDateMarks && disciplines.isNotEmpty()
                             ) {
-                                Text("Check")
+                                Text(str.check)
                             }
                         }
                     }
@@ -216,21 +243,21 @@ fun JournalScreen(viewModel: AvnViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(m.subject, fontWeight = FontWeight.SemiBold, color = primaryTextColor)
+                                Text(Translator.tr(m.subject, lang), fontWeight = FontWeight.SemiBold, color = primaryTextColor)
                                 Text(
-                                    text = "${m.lessonType} • ${m.teacher}",
+                                    text = "${Translator.tr(m.lessonType, lang)} • ${m.teacher}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryTextColor
                                 )
                                 Text(
-                                    text = "Hours: ${m.timesCount} • Missed: ${m.missedHours.toInt()} hrs",
+                                    text = "${str.hoursLabel}: ${m.timesCount} • ${str.missedLabel}: ${m.missedHours.toInt()} ${str.hrsUnit}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = secondaryTextColor
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = m.otsenka.ifBlank { "${m.scoreBall}" },
+                                text = Translator.tr(m.otsenka, lang).ifBlank { "${m.scoreBall}" },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = statusColor
@@ -252,7 +279,27 @@ fun JournalScreen(viewModel: AvnViewModel) {
 
         if (entries.isNotEmpty()) {
             item("graphs") {
-                JournalAnalyticsCard(entries)
+                JournalAnalyticsCard(entries, str)
+            }
+
+            item("mark_filters") {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MarkFilter.entries.forEach { mf ->
+                        val label = when (mf) {
+                            MarkFilter.ALL -> str.allMarks
+                            MarkFilter.ABSENTEE -> str.absentee
+                            else -> mf.key
+                        }
+                        FilterChip(
+                            selected = markFilter == mf,
+                            onClick = { markFilter = mf },
+                            label = { Text(label) }
+                        )
+                    }
+                }
             }
 
             item("legend") {
@@ -263,7 +310,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
                 }
             }
 
-            itemsIndexed(entries) { idx, e ->
+            itemsIndexed(filteredEntries) { idx, e ->
                 val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                 val (statusColor, cardBg) = if (isDarkSurface) {
                     when (e.attempt) {
@@ -305,13 +352,13 @@ fun JournalScreen(viewModel: AvnViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(e.visitDate, fontWeight = FontWeight.SemiBold, color = primaryTextColor)
                             Text(
-                                text = "Hours: ${e.timesCount} • Missed: ${e.missedHours.toInt()} hrs",
+                                text = "${str.hoursLabel}: ${e.timesCount} • ${str.missedLabel}: ${e.missedHours.toInt()} ${str.hrsUnit}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = secondaryTextColor
                             )
                         }
                         Text(
-                            text = e.otsenka.ifBlank { "${e.scoreBall}" },
+                            text = Translator.tr(e.otsenka, lang).ifBlank { "${e.scoreBall}" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = statusColor
@@ -344,7 +391,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Text(
-                        text = "Select a subject and teacher above to view journal & graphs.",
+                        text = str.selectJournalHint,
                         modifier = Modifier.padding(16.dp),
                         color = Color.Gray
                     )
@@ -355,7 +402,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
 }
 
 @Composable
-private fun JournalAnalyticsCard(entries: List<JournalEntry>) {
+private fun JournalAnalyticsCard(entries: List<JournalEntry>, str: AppStrings) {
     val totalMissed = entries.sumOf { it.missedHours }
     val avgScore = entries.map { it.scoreBall }.average().takeIf { !it.isNaN() } ?: 0.0
     val totalScore = entries.sumOf { it.scoreBall }
@@ -369,19 +416,19 @@ private fun JournalAnalyticsCard(entries: List<JournalEntry>) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Journal & Attendance Graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(str.journalGraph, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text("Total Missed", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
-                    Text("${totalMissed.toInt()} hrs", fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                    Text(str.totalMissed, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text("${totalMissed.toInt()} ${str.hrsUnit}", fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                 }
                 Column {
-                    Text("Total Points", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text(str.totalPoints, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     Text(String.format(Locale.US, "%.1f", totalScore), fontWeight = FontWeight.Bold)
                 }
                 Column {
-                    Text("Average Score", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text(str.averageScore, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
                     Text(String.format(Locale.US, "%.2f", avgScore), fontWeight = FontWeight.Bold, color = lineColor)
                 }
             }
@@ -426,13 +473,14 @@ private fun VmDropdown(
     label: String,
     selected: VmOption?,
     options: List<VmOption>,
+    lang: AppLanguage,
     modifier: Modifier = Modifier,
     onSelect: (VmOption) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = selected?.label.orEmpty(),
+            value = Translator.tr(selected?.label.orEmpty(), lang),
             onValueChange = {},
             readOnly = true,
             label = { Text(label) },
@@ -448,7 +496,7 @@ private fun VmDropdown(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { opt ->
                 DropdownMenuItem(
-                    text = { Text(opt.label) },
+                    text = { Text(Translator.tr(opt.label, lang)) },
                     onClick = {
                         expanded = false
                         onSelect(opt)

@@ -132,7 +132,7 @@ class VmApiClient {
             val o = el as? JsonObject ?: return@mapNotNull null
             VmOption(
                 id = o["id_ws"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
-                label = Translator.translate(o["ws"]?.jsonPrimitive?.contentOrNull.orEmpty()),
+                label = o["ws"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
                 isDefault = (o["defaultValue"]?.jsonPrimitive?.intOrNull ?: 0) == 1
             )
         }
@@ -144,7 +144,7 @@ class VmApiClient {
             val o = el as? JsonObject ?: return@mapNotNull null
             VmOption(
                 id = o["id_semester"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
-                label = Translator.translate(o["semester"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                label = o["semester"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             )
         }
     }
@@ -156,7 +156,7 @@ class VmApiClient {
                 val o = el as? JsonObject ?: return@mapNotNull null
                 VmOption(
                     id = o["id_discipline"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
-                    label = Translator.translate(o["discipline"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    label = o["discipline"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
                 )
             }
         }
@@ -173,7 +173,7 @@ class VmApiClient {
             val o = el as? JsonObject ?: return@mapNotNull null
             VmOption(
                 id = o["id_vid_zaniatiy"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null,
-                label = Translator.translate(o["vid_zaniatiy"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                label = o["vid_zaniatiy"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
             )
         }
     }
@@ -211,7 +211,7 @@ class VmApiClient {
             JournalEntry(
                 visitDate = o["visitDate"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 timesCount = o["timesCount"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                otsenka = Translator.translate(o["otsenka"]?.jsonPrimitive?.contentOrNull.orEmpty()),
+                otsenka = o["otsenka"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
                 scoreBall = o["otsenka_ball"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                 missedHours = o["nb"]?.jsonPrimitive?.doubleOrNull ?: 0.0,
                 attempt = o["attempt"]?.jsonPrimitive?.intOrNull ?: 0

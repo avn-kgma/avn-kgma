@@ -80,7 +80,7 @@ class KgmaScheduleClient {
             val id = obj["i"]?.jsonPrimitive?.content ?: return@mapNotNull null
             val name = obj["n"]?.jsonPrimitive?.content ?: return@mapNotNull null
             if (id == "0") return@mapNotNull null
-            KgmaFaculty(id = id, name = Translator.translate(name))
+            KgmaFaculty(id = id, name = name.trim())
         }.orEmpty()
 
         val coursesMap = mutableMapOf<String, List<String>>()
@@ -167,13 +167,13 @@ class KgmaScheduleClient {
                 if (disc.isBlank()) continue
                 val module = lesson["m"]?.jsonPrimitive?.content?.trim().orEmpty()
                 val isExam = lesson["e"]?.jsonPrimitive?.booleanOrNull == true
-                val lessonType = Translator.translate(lesson["t"]?.jsonPrimitive?.content.orEmpty())
-                val room = Translator.translate(lesson["r"]?.jsonPrimitive?.content.orEmpty())
+                val lessonType = lesson["t"]?.jsonPrimitive?.content?.trim().orEmpty()
+                val room = lesson["r"]?.jsonPrimitive?.content?.trim().orEmpty()
 
                 val title = buildString {
-                    append(Translator.translate(disc))
-                    if (module.isNotBlank()) append(". ").append(Translator.translate(module))
-                    if (isExam) append(" (Exam)")
+                    append(disc)
+                    if (module.isNotBlank()) append(". ").append(module)
+                    if (isExam) append(" (Э)")
                 }
 
                 lessons += ScheduleLesson(

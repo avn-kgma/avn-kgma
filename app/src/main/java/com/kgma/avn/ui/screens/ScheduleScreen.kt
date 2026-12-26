@@ -51,6 +51,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.util.AppStrings
+import com.kgma.avn.util.Translator
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -65,6 +67,8 @@ private enum class ScheduleRange(val label: String) {
 @Composable
 fun ScheduleScreen(viewModel: AvnViewModel) {
     val context = LocalContext.current
+    val lang by viewModel.language.collectAsState()
+    val str = AppStrings.of(lang)
     val dir by viewModel.kgmaDirectory.collectAsState()
     val facultyId by viewModel.kgmaFacultyId.collectAsState()
     val facultyName by viewModel.kgmaFacultyName.collectAsState()
@@ -134,21 +138,21 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                         val groups = d.groupsByFacultyCourse[facultyId]?.get(course).orEmpty()
 
                         ScheduleDropdown(
-                            label = "Stream / Faculty",
-                            selected = facultyName.ifBlank { "Select stream" },
-                            items = faculties.map { it.id to it.name },
+                            label = str.streamFaculty,
+                            selected = Translator.tr(facultyName, lang).ifBlank { str.streamFaculty },
+                            items = faculties.map { it.id to Translator.tr(it.name, lang) },
                             onSelect = { id, name -> viewModel.selectKgmaFaculty(id, name) }
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ScheduleDropdown(
-                                label = "Course",
+                                label = str.course,
                                 selected = course.ifBlank { "-" },
-                                items = courses.map { it to "Course $it" },
+                                items = courses.map { it to "${str.course} $it" },
                                 modifier = Modifier.weight(1f),
                                 onSelect = { c, _ -> viewModel.selectKgmaCourse(c) }
                             )
                             ScheduleDropdown(
-                                label = "Group",
+                                label = str.group,
                                 selected = groupName.ifBlank { "-" },
                                 items = groups.map { it.id to it.name },
                                 modifier = Modifier.weight(1f),
@@ -168,7 +172,7 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                                 selectedRange = ScheduleRange.THREE_DAYS
                                 viewModel.fetchKgmaSchedule()
                             },
-                            label = { Text(ScheduleRange.THREE_DAYS.label) }
+                            label = { Text(str.todayPlus2) }
                         )
                         FilterChip(
                             selected = selectedRange == ScheduleRange.WEEK_BROWSER,
@@ -176,7 +180,7 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                                 selectedRange = ScheduleRange.WEEK_BROWSER
                                 viewModel.jumpScheduleToWeek(weekMonday)
                             },
-                            label = { Text(ScheduleRange.WEEK_BROWSER.label) }
+                            label = { Text(str.weekBrowser) }
                         )
                         Spacer(modifier = Modifier.weight(1f))
                         if (isLoading) {
@@ -283,13 +287,13 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = lesson.title,
+                                    text = Translator.tr(lesson.title, lang),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 val sub = buildList {
-                                    if (lesson.lessonType.isNotBlank()) add(lesson.lessonType)
-                                    if (lesson.room.isNotBlank()) add(lesson.room)
+                                    if (lesson.lessonType.isNotBlank()) add(Translator.tr(lesson.lessonType, lang))
+                                    if (lesson.room.isNotBlank()) add(Translator.tr(lesson.room, lang))
                                 }.joinToString(" • ")
                                 if (sub.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(2.dp))

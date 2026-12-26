@@ -158,7 +158,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                 ) {
                     Icon(Icons.Default.CloudDownload, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (isCheckingGithub) "Checking GitHub..." else "Fetch Latest from GitHub")
+                    Text(if (isCheckingGithub) "..." else str.fetchGithub)
                 }
             }
         }
