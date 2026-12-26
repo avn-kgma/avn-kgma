@@ -15,6 +15,7 @@ import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -22,10 +23,26 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+
+data class GithubReleaseInfo(
+    val tagName: String,
+    val name: String,
+    val body: String,
+    val downloadUrl: String,
+    val htmlUrl: String
+)
 
 data class DateClassMark(
     val subject: String,
@@ -115,6 +132,9 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val activeAccountId = MutableStateFlow("")
     val canCancelAddAccount = MutableStateFlow(false)
     private var previousAccountBackup: SavedAccount? = null
+
+    val githubRelease = MutableStateFlow<GithubReleaseInfo?>(null)
+    val isCheckingGithub = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
@@ -321,13 +341,59 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     fun logout() {
         viewModelScope.launch {
+            val curId = activeAccountId.value.ifBlank { _savedId.value }
             api.clearSession()
             vmApi.clearSession()
-            prefs.clearAll()
+            if (curId.isNotBlank()) {
+                prefs.clearPasswordForAccount(curId)
+                savedAccounts.value = prefs.getSavedAccounts()
+            } else {
+                prefs.clearAll()
+            }
+            activeAccountId.value = ""
+            previousAccountBackup = null
+            canCancelAddAccount.value = false
             _savedId.value = ""
             _savedPassword.value = ""
             _dashboard.value = AvnDashboardData()
             _isLoggedIn.value = false
+        }
+    }
+
+    fun dismissGithubRelease() {
+        githubRelease.value = null
+    }
+
+    fun checkGithubUpdate() {
+        if (isCheckingGithub.value) return
+        viewModelScope.launch {
+            isCheckingGithub.value = true
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    val client = OkHttpClient()
+                    val req = Request.Builder()
+                        .url("https://api.github.com/repos/avn-kgma/avn-kgma/releases/latest")
+                        .header("Accept", "application/vnd.github+json")
+                        .get()
+                        .build()
+                    val raw = client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) throw IllegalStateException("GitHub HTTP ${resp.code}")
+                        resp.body?.string().orEmpty()
+                    }
+                    val obj = Json { ignoreUnknownKeys = true }.parseToJsonElement(raw).jsonObject
+                    val tag = obj["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: tag
+                    val body = obj["body"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val htmlUrl = obj["html_url"]?.jsonPrimitive?.contentOrNull
+                        ?: "https://github.com/avn-kgma/avn-kgma/releases"
+                    val apkUrl = obj["assets"]?.jsonArray?.firstOrNull()?.jsonObject
+                        ?.get("browser_download_url")?.jsonPrimitive?.contentOrNull ?: htmlUrl
+                    GithubReleaseInfo(tag, name, body, apkUrl, htmlUrl)
+                }
+            }
+            isCheckingGithub.value = false
+            res.onSuccess { githubRelease.value = it }
+                .onFailure { _statusMessage.value = "GitHub check failed: ${it.message}" }
         }
     }
 

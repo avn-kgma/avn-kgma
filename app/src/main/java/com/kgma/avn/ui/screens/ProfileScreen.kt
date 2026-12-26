@@ -1,5 +1,7 @@
 package com.kgma.avn.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,9 +16,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.ui.AvnViewModel
@@ -44,12 +49,15 @@ import com.kgma.avn.util.Translator
 
 @Composable
 fun ProfileScreen(viewModel: AvnViewModel) {
+    val context = LocalContext.current
     val data by viewModel.dashboard.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val lang by viewModel.language.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
     val accounts by viewModel.savedAccounts.collectAsState()
     val activeId by viewModel.activeAccountId.collectAsState()
+    val githubRelease by viewModel.githubRelease.collectAsState()
+    val isCheckingGithub by viewModel.isCheckingGithub.collectAsState()
     val str = AppStrings.of(lang)
     val p = data.profile
     val currentGroup = data.groups.maxByOrNull { it.rate }
@@ -138,8 +146,39 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(str.signOut)
                 }
+
+                OutlinedButton(
+                    onClick = { viewModel.checkGithubUpdate() },
+                    enabled = !isCheckingGithub,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.CloudDownload, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isCheckingGithub) "Checking GitHub..." else "Fetch Latest from GitHub")
+                }
             }
         }
+    }
+
+    githubRelease?.let { rel ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissGithubRelease() },
+            title = { Text(rel.name.ifBlank { rel.tagName }) },
+            text = { Text(rel.body.ifBlank { "Latest release ${rel.tagName} on GitHub." }) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.dismissGithubRelease()
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.downloadUrl)))
+                }) {
+                    Text("Download APK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissGithubRelease() }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 

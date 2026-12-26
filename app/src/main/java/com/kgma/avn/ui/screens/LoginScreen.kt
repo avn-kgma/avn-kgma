@@ -175,11 +175,19 @@ fun LoginScreen(viewModel: AvnViewModel) {
                         Text("Saved Accounts", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
                         savedAccounts.forEach { acc ->
                             OutlinedButton(
-                                onClick = { viewModel.switchAccount(acc) },
+                                onClick = {
+                                    if (acc.password.isNotBlank()) {
+                                        viewModel.switchAccount(acc)
+                                    } else {
+                                        studentId = acc.studentId
+                                        password = ""
+                                    }
+                                },
                                 enabled = !isLoading,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("${acc.displayName.ifBlank { acc.studentId }} (${acc.studentId})")
+                                val suffix = if (acc.password.isBlank()) " • Enter password" else ""
+                                Text("${acc.displayName.ifBlank { acc.studentId }} (${acc.studentId})$suffix")
                             }
                         }
                     }

@@ -153,6 +153,23 @@ class AuthPreferences(private val context: Context) {
         }
     }
 
+    suspend fun clearPasswordForAccount(studentId: String) {
+        context.avnDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_ACCOUNTS]?.let {
+                runCatching { json.decodeFromString<List<SavedAccount>>(it) }.getOrElse { emptyList() }
+            } ?: emptyList()
+            val updated = current.map {
+                if (it.studentId == studentId) it.copy(password = "") else it
+            }
+            prefs[Keys.SAVED_ACCOUNTS] = json.encodeToString(updated)
+            if (prefs[Keys.ACTIVE_ACCOUNT_ID] == studentId) {
+                prefs.remove(Keys.ACTIVE_ACCOUNT_ID)
+                prefs.remove(Keys.STUDENT_ID)
+                prefs.remove(Keys.PASSWORD)
+            }
+        }
+    }
+
     suspend fun removeAccount(studentId: String) {
         context.avnDataStore.edit { prefs ->
             val current = prefs[Keys.SAVED_ACCOUNTS]?.let {
