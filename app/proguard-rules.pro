@@ -1,0 +1,2 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.kgma.avn.model.** { *; }

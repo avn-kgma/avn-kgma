@@ -1,0 +1,187 @@
+package com.kgma.avn.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.kgma.avn.model.AvnDashboardData
+import com.kgma.avn.model.SavedAccount
+import com.kgma.avn.util.AppLanguage
+import com.kgma.avn.util.AppThemeMode
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+private val Context.avnDataStore: DataStore<Preferences> by preferencesDataStore(name = "avn_kgma_prefs")
+
+class AuthPreferences(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private object Keys {
+        val STUDENT_ID = stringPreferencesKey("student_id")
+        val PASSWORD = stringPreferencesKey("password")
+        val REMEMBER_ME = booleanPreferencesKey("remember_me")
+        val CACHED_DATA = stringPreferencesKey("cached_data")
+        val KGMA_FACULTY_ID = stringPreferencesKey("kgma_faculty_id")
+        val KGMA_FACULTY_NAME = stringPreferencesKey("kgma_faculty_name")
+        val KGMA_COURSE = stringPreferencesKey("kgma_course")
+        val KGMA_GROUP_ID = stringPreferencesKey("kgma_group_id")
+        val KGMA_GROUP_NAME = stringPreferencesKey("kgma_group_name")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val SAVED_ACCOUNTS = stringPreferencesKey("saved_accounts")
+        val ACTIVE_ACCOUNT_ID = stringPreferencesKey("active_account_id")
+        val APP_THEME = stringPreferencesKey("app_theme")
+    }
+
+    suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
+        val prefs = context.avnDataStore.data.first()
+        return Triple(
+            prefs[Keys.STUDENT_ID].orEmpty(),
+            prefs[Keys.PASSWORD].orEmpty(),
+            prefs[Keys.REMEMBER_ME] ?: true
+        )
+    }
+
+    suspend fun saveCredentials(studentId: String, password: String, rememberMe: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.REMEMBER_ME] = rememberMe
+            if (rememberMe) {
+                prefs[Keys.STUDENT_ID] = studentId
+                prefs[Keys.PASSWORD] = password
+            } else {
+                prefs.remove(Keys.STUDENT_ID)
+                prefs.remove(Keys.PASSWORD)
+            }
+        }
+    }
+
+    suspend fun clearAll() {
+        context.avnDataStore.edit { it.clear() }
+    }
+
+    suspend fun getCachedDashboard(): AvnDashboardData? {
+        val raw = context.avnDataStore.data.first()[Keys.CACHED_DATA] ?: return null
+        return runCatching { json.decodeFromString<AvnDashboardData>(raw) }.getOrNull()
+    }
+
+    suspend fun saveCachedDashboard(data: AvnDashboardData) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.CACHED_DATA] = json.encodeToString(data)
+        }
+    }
+
+    suspend fun getSavedKgmaSelection(): List<String> {
+        val prefs = context.avnDataStore.data.first()
+        return listOf(
+            prefs[Keys.KGMA_FACULTY_ID].orEmpty(),
+            prefs[Keys.KGMA_FACULTY_NAME].orEmpty(),
+            prefs[Keys.KGMA_COURSE].orEmpty(),
+            prefs[Keys.KGMA_GROUP_ID].orEmpty(),
+            prefs[Keys.KGMA_GROUP_NAME].orEmpty()
+        )
+    }
+
+    suspend fun saveKgmaSelection(
+        facultyId: String,
+        facultyName: String,
+        course: String,
+        groupId: String,
+        groupName: String
+    ) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.KGMA_FACULTY_ID] = facultyId
+            prefs[Keys.KGMA_FACULTY_NAME] = facultyName
+            prefs[Keys.KGMA_COURSE] = course
+            prefs[Keys.KGMA_GROUP_ID] = groupId
+            prefs[Keys.KGMA_GROUP_NAME] = groupName
+        }
+    }
+
+    suspend fun getLanguage(): AppLanguage {
+        val code = context.avnDataStore.data.first()[Keys.APP_LANGUAGE] ?: "en"
+        return AppLanguage.entries.firstOrNull { it.code == code } ?: AppLanguage.EN
+    }
+
+    suspend fun saveLanguage(lang: AppLanguage) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.APP_LANGUAGE] = lang.code
+        }
+    }
+
+    suspend fun getThemeMode(): AppThemeMode {
+        val code = context.avnDataStore.data.first()[Keys.APP_THEME] ?: "system"
+        return AppThemeMode.entries.firstOrNull { it.code == code } ?: AppThemeMode.SYSTEM
+    }
+
+    suspend fun saveThemeMode(mode: AppThemeMode) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.APP_THEME] = mode.code
+        }
+    }
+
+    suspend fun getSavedAccounts(): List<SavedAccount> {
+        val raw = context.avnDataStore.data.first()[Keys.SAVED_ACCOUNTS] ?: return emptyList()
+        return runCatching { json.decodeFromString<List<SavedAccount>>(raw) }.getOrElse { emptyList() }
+    }
+
+    suspend fun getActiveAccountId(): String {
+        return context.avnDataStore.data.first()[Keys.ACTIVE_ACCOUNT_ID].orEmpty()
+    }
+
+    suspend fun upsertAccount(account: SavedAccount) {
+        context.avnDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_ACCOUNTS]?.let {
+                runCatching { json.decodeFromString<List<SavedAccount>>(it) }.getOrElse { emptyList() }
+            } ?: emptyList()
+            val updated = current.filterNot { it.studentId == account.studentId } + account
+            prefs[Keys.SAVED_ACCOUNTS] = json.encodeToString(updated)
+            prefs[Keys.ACTIVE_ACCOUNT_ID] = account.studentId
+            prefs[Keys.STUDENT_ID] = account.studentId
+            prefs[Keys.PASSWORD] = account.password
+        }
+    }
+
+    suspend fun setActiveAccount(account: SavedAccount) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_ACCOUNT_ID] = account.studentId
+            prefs[Keys.STUDENT_ID] = account.studentId
+            prefs[Keys.PASSWORD] = account.password
+        }
+    }
+
+    suspend fun removeAccount(studentId: String) {
+        context.avnDataStore.edit { prefs ->
+            val current = prefs[Keys.SAVED_ACCOUNTS]?.let {
+                runCatching { json.decodeFromString<List<SavedAccount>>(it) }.getOrElse { emptyList() }
+            } ?: emptyList()
+            val updated = current.filterNot { it.studentId == studentId }
+            prefs[Keys.SAVED_ACCOUNTS] = json.encodeToString(updated)
+            prefs.remove(stringPreferencesKey("cached_data_$studentId"))
+            if (prefs[Keys.ACTIVE_ACCOUNT_ID] == studentId) {
+                prefs.remove(Keys.ACTIVE_ACCOUNT_ID)
+                prefs.remove(Keys.STUDENT_ID)
+                prefs.remove(Keys.PASSWORD)
+            }
+        }
+    }
+
+    suspend fun getCachedDashboardFor(studentId: String): AvnDashboardData? {
+        val raw = context.avnDataStore.data.first()[stringPreferencesKey("cached_data_$studentId")]
+            ?: return getCachedDashboard()
+        return runCatching { json.decodeFromString<AvnDashboardData>(raw) }.getOrNull()
+    }
+
+    suspend fun saveCachedDashboardFor(studentId: String, data: AvnDashboardData) {
+        context.avnDataStore.edit { prefs ->
+            val encoded = json.encodeToString(data)
+            prefs[Keys.CACHED_DATA] = encoded
+            if (studentId.isNotBlank()) {
+                prefs[stringPreferencesKey("cached_data_$studentId")] = encoded
+            }
+        }
+    }
+}

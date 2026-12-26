@@ -1,0 +1,652 @@
+package com.kgma.avn.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.kgma.avn.api.AvnApiClient
+import com.kgma.avn.api.JournalEntry
+import com.kgma.avn.api.KgmaDirectory
+import com.kgma.avn.api.KgmaScheduleClient
+import com.kgma.avn.api.ScheduleLesson
+import com.kgma.avn.api.VmApiClient
+import com.kgma.avn.api.VmOption
+import com.kgma.avn.data.AuthPreferences
+import com.kgma.avn.model.AvnDashboardData
+import com.kgma.avn.model.SavedAccount
+import com.kgma.avn.util.AppLanguage
+import com.kgma.avn.util.AppThemeMode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+
+data class DateClassMark(
+    val subject: String,
+    val lessonType: String,
+    val teacher: String,
+    val visitDate: String,
+    val timesCount: String,
+    val otsenka: String,
+    val scoreBall: Double,
+    val missedHours: Double,
+    val attempt: Int
+)
+
+class AvnViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val api = AvnApiClient()
+    private val vmApi = VmApiClient()
+    private val kgmaApi = KgmaScheduleClient()
+    private val prefs = AuthPreferences(application)
+
+    private val _isLoggedIn = MutableStateFlow(false)
+    val isLoggedIn: StateFlow<Boolean> = _isLoggedIn.asStateFlow()
+
+    private val _isRestoringSession = MutableStateFlow(true)
+    val isRestoringSession: StateFlow<Boolean> = _isRestoringSession.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loginError = MutableStateFlow<String?>(null)
+    val loginError: StateFlow<String?> = _loginError.asStateFlow()
+
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _dashboard = MutableStateFlow(AvnDashboardData())
+    val dashboard: StateFlow<AvnDashboardData> = _dashboard.asStateFlow()
+
+    private val _savedId = MutableStateFlow("")
+    val savedId: StateFlow<String> = _savedId.asStateFlow()
+
+    private val _savedPassword = MutableStateFlow("")
+    val savedPassword: StateFlow<String> = _savedPassword.asStateFlow()
+
+    private val _rememberMe = MutableStateFlow(true)
+    val rememberMe: StateFlow<Boolean> = _rememberMe.asStateFlow()
+
+    // VM Journal state
+    val vmYears = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmHalfYears = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmSemesters = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmDisciplines = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmLessonTypes = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmTeachers = MutableStateFlow<List<VmOption>>(emptyList())
+    val vmJournal = MutableStateFlow<List<JournalEntry>>(emptyList())
+
+    val selYear = MutableStateFlow<VmOption?>(null)
+    val selHalfYear = MutableStateFlow<VmOption?>(null)
+    val selSemester = MutableStateFlow<VmOption?>(null)
+    val selDiscipline = MutableStateFlow<VmOption?>(null)
+    val selLessonType = MutableStateFlow<VmOption?>(null)
+    val selTeacher = MutableStateFlow<VmOption?>(null)
+    val isLoadingJournal = MutableStateFlow(false)
+
+    val vmSelectedDate = MutableStateFlow(LocalDate.now())
+    val vmDateMarks = MutableStateFlow<List<DateClassMark>>(emptyList())
+    val isLoadingDateMarks = MutableStateFlow(false)
+
+    // KGMA Class Schedule state
+    val kgmaDirectory = MutableStateFlow<KgmaDirectory?>(null)
+    val kgmaFacultyId = MutableStateFlow("")
+    val kgmaFacultyName = MutableStateFlow("")
+    val kgmaCourse = MutableStateFlow("")
+    val kgmaGroupId = MutableStateFlow("")
+    val kgmaGroupName = MutableStateFlow("")
+    val kgmaLessons = MutableStateFlow<List<ScheduleLesson>>(emptyList())
+    val scheduleWeekMonday = MutableStateFlow(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+    val isLoadingSchedule = MutableStateFlow(false)
+
+    private val _language = MutableStateFlow(AppLanguage.EN)
+    val language: StateFlow<AppLanguage> = _language.asStateFlow()
+
+    private val _themeMode = MutableStateFlow(AppThemeMode.SYSTEM)
+    val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+
+    val savedAccounts = MutableStateFlow<List<SavedAccount>>(emptyList())
+    val activeAccountId = MutableStateFlow("")
+    val canCancelAddAccount = MutableStateFlow(false)
+    private var previousAccountBackup: SavedAccount? = null
+
+    init {
+        viewModelScope.launch {
+            _language.value = prefs.getLanguage()
+            _themeMode.value = prefs.getThemeMode()
+            val accounts = prefs.getSavedAccounts()
+            savedAccounts.value = accounts
+            val activeId = prefs.getActiveAccountId()
+            activeAccountId.value = activeId
+
+            val (id, pass, remember) = prefs.getSavedCredentials()
+            val activeAcc = accounts.firstOrNull { it.studentId == activeId } ?: accounts.firstOrNull()
+            val bootId = activeAcc?.studentId ?: id
+            val bootPass = activeAcc?.password ?: pass
+            _savedId.value = bootId
+            _savedPassword.value = bootPass
+            _rememberMe.value = remember
+
+            val savedKgma = prefs.getSavedKgmaSelection()
+            kgmaFacultyId.value = savedKgma[0]
+            kgmaFacultyName.value = savedKgma[1]
+            kgmaCourse.value = savedKgma[2]
+            kgmaGroupId.value = savedKgma[3]
+            kgmaGroupName.value = savedKgma[4]
+            if (savedKgma[3].isNotBlank()) {
+                fetchKgmaSchedule(savedKgma[3])
+            }
+
+            val cached = if (bootId.isNotBlank()) prefs.getCachedDashboardFor(bootId) else prefs.getCachedDashboard()
+            if (cached != null && bootId.isNotBlank() && bootPass.isNotBlank()) {
+                _dashboard.value = cached
+                activeAccountId.value = bootId
+                _isLoggedIn.value = true
+                _isRestoringSession.value = false
+                refreshWithCredentials(bootId, bootPass)
+            } else {
+                _isRestoringSession.value = false
+            }
+        }
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        _language.value = lang
+        viewModelScope.launch {
+            prefs.saveLanguage(lang)
+        }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        _themeMode.value = mode
+        viewModelScope.launch {
+            prefs.saveThemeMode(mode)
+        }
+    }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    fun login(studentId: String, password: String, rememberMe: Boolean) {
+        if (studentId.isBlank() || password.isBlank()) {
+            _loginError.value = "Enter both Student ID and Password"
+            return
+        }
+        viewModelScope.launch {
+            _isLoading.value = true
+            _loginError.value = null
+            val loginRes = api.login(studentId, password)
+            if (loginRes.isFailure) {
+                _isLoading.value = false
+                _loginError.value = loginRes.exceptionOrNull()?.message ?: "Login failed"
+                return@launch
+            }
+
+            prefs.saveCredentials(studentId.trim(), password, rememberMe)
+            _savedId.value = studentId.trim()
+            _savedPassword.value = password
+            _rememberMe.value = rememberMe
+
+            val dataRes = api.fetchAllDashboardData()
+            _isLoading.value = false
+            dataRes.onSuccess { data ->
+                val cleanId = studentId.trim()
+                _dashboard.value = data
+                prefs.saveCachedDashboardFor(cleanId, data)
+                if (rememberMe) {
+                    val acc = SavedAccount(cleanId, password, data.profile.fio.trim())
+                    prefs.upsertAccount(acc)
+                    savedAccounts.value = prefs.getSavedAccounts()
+                }
+                activeAccountId.value = cleanId
+                canCancelAddAccount.value = false
+                previousAccountBackup = null
+                _isLoggedIn.value = true
+                initVmJournal(cleanId, password)
+            }.onFailure { err ->
+                _loginError.value = "Signed in, but failed to load data: ${err.message}"
+            }
+        }
+    }
+
+    fun refresh() {
+        val id = _savedId.value
+        val pass = _savedPassword.value
+        if (id.isNotBlank() && pass.isNotBlank()) {
+            refreshWithCredentials(id, pass, showToast = true)
+        } else {
+            viewModelScope.launch {
+                _isLoading.value = true
+                api.fetchAllDashboardData()
+                    .onSuccess {
+                        _dashboard.value = it
+                        prefs.saveCachedDashboard(it)
+                        _statusMessage.value = "Refreshed!"
+                    }
+                    .onFailure { _statusMessage.value = "Refresh failed: ${it.message}" }
+                _isLoading.value = false
+            }
+        }
+    }
+
+    private fun refreshWithCredentials(id: String, pass: String, showToast: Boolean = false) {
+        viewModelScope.launch {
+            _isLoading.value = true
+            var res = api.fetchAllDashboardData()
+            if (res.isFailure) {
+                // Re-authenticate if cookie expired
+                if (api.login(id, pass).isSuccess) {
+                    res = api.fetchAllDashboardData()
+                }
+            }
+            _isLoading.value = false
+            res.onSuccess { data ->
+                prefs.saveCachedDashboardFor(id, data)
+                if (activeAccountId.value == id || activeAccountId.value.isBlank()) {
+                    _dashboard.value = data
+                    initVmJournal(id, pass)
+                }
+                if (showToast) _statusMessage.value = "Updated!"
+            }.onFailure { err ->
+                if (showToast) _statusMessage.value = "Refresh error: ${err.message}"
+            }
+        }
+    }
+
+    fun switchAccount(account: SavedAccount) {
+        viewModelScope.launch {
+            api.clearSession()
+            vmApi.clearSession()
+            prefs.setActiveAccount(account)
+            activeAccountId.value = account.studentId
+            _savedId.value = account.studentId
+            _savedPassword.value = account.password
+            _dashboard.value = prefs.getCachedDashboardFor(account.studentId) ?: AvnDashboardData()
+            _isLoggedIn.value = true
+            refreshWithCredentials(account.studentId, account.password, showToast = true)
+        }
+    }
+
+    fun startAddAccount() {
+        val curId = activeAccountId.value.ifBlank { _savedId.value }
+        if (curId.isNotBlank()) {
+            previousAccountBackup = SavedAccount(curId, _savedPassword.value, _dashboard.value.profile.fio.trim())
+            canCancelAddAccount.value = true
+        }
+        _savedId.value = ""
+        _savedPassword.value = ""
+        _loginError.value = null
+        _isLoggedIn.value = false
+    }
+
+    fun cancelAddAccount() {
+        val prev = previousAccountBackup
+            ?: savedAccounts.value.firstOrNull { it.studentId == activeAccountId.value }
+            ?: savedAccounts.value.firstOrNull()
+        canCancelAddAccount.value = false
+        if (prev != null && prev.studentId.isNotBlank()) {
+            activeAccountId.value = prev.studentId
+            _savedId.value = prev.studentId
+            _savedPassword.value = prev.password
+            _loginError.value = null
+            _isLoggedIn.value = true
+            viewModelScope.launch {
+                prefs.getCachedDashboardFor(prev.studentId)?.let { _dashboard.value = it }
+            }
+        }
+    }
+
+    fun removeSavedAccount(studentId: String) {
+        viewModelScope.launch {
+            prefs.removeAccount(studentId)
+            val remaining = prefs.getSavedAccounts()
+            savedAccounts.value = remaining
+            if (activeAccountId.value == studentId) {
+                val next = remaining.firstOrNull()
+                if (next != null) {
+                    switchAccount(next)
+                } else {
+                    logout()
+                }
+            }
+        }
+    }
+
+    fun logout() {
+        viewModelScope.launch {
+            api.clearSession()
+            vmApi.clearSession()
+            prefs.clearAll()
+            _savedId.value = ""
+            _savedPassword.value = ""
+            _dashboard.value = AvnDashboardData()
+            _isLoggedIn.value = false
+        }
+    }
+
+    private fun currentGroupId(): Int {
+        val groups = _dashboard.value.groups
+        return groups.maxByOrNull { it.rate }?.idGroup ?: groups.firstOrNull()?.idGroup ?: 0
+    }
+
+    private fun initVmJournal(id: String, pass: String) {
+        viewModelScope.launch {
+            if (vmApi.currentUserId == 0) {
+                if (vmApi.login(id, pass).isFailure) return@launch
+            }
+            isLoadingJournal.value = true
+            runCatching {
+                val years = vmApi.getYears()
+                val ws = vmApi.getHalfYears()
+                vmYears.value = years
+                vmHalfYears.value = ws
+                val defYear = years.firstOrNull { it.isDefault } ?: years.firstOrNull()
+                val defWs = ws.firstOrNull { it.isDefault } ?: ws.firstOrNull()
+                selYear.value = defYear
+                selHalfYear.value = defWs
+                if (defYear != null && defWs != null) {
+                    loadSemesters(defYear.id, defWs.id)
+                }
+            }
+            isLoadingJournal.value = false
+        }
+    }
+
+    fun selectVmYear(option: VmOption) {
+        selYear.value = option
+        selSemester.value = null
+        selDiscipline.value = null
+        selLessonType.value = null
+        selTeacher.value = null
+        vmSemesters.value = emptyList()
+        vmDisciplines.value = emptyList()
+        vmLessonTypes.value = emptyList()
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val ws = selHalfYear.value ?: return
+        viewModelScope.launch { loadSemesters(option.id, ws.id) }
+    }
+
+    fun selectVmHalfYear(option: VmOption) {
+        selHalfYear.value = option
+        selSemester.value = null
+        selDiscipline.value = null
+        selLessonType.value = null
+        selTeacher.value = null
+        vmSemesters.value = emptyList()
+        vmDisciplines.value = emptyList()
+        vmLessonTypes.value = emptyList()
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val yr = selYear.value ?: return
+        viewModelScope.launch { loadSemesters(yr.id, option.id) }
+    }
+
+    private suspend fun loadSemesters(yearId: Int, wsId: Int) {
+        val gId = currentGroupId()
+        if (gId == 0) return
+        isLoadingJournal.value = true
+        runCatching {
+            val sems = vmApi.getSemesters(yearId, wsId, gId)
+            vmSemesters.value = sems
+            sems.firstOrNull()?.let { selectVmSemester(it) }
+        }
+        isLoadingJournal.value = false
+    }
+
+    fun selectVmSemester(option: VmOption) {
+        selSemester.value = option
+        selDiscipline.value = null
+        selLessonType.value = null
+        selTeacher.value = null
+        vmDisciplines.value = emptyList()
+        vmLessonTypes.value = emptyList()
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val gId = currentGroupId()
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            runCatching {
+                val discs = vmApi.getDisciplines(yr.id, ws.id, gId, option.id)
+                vmDisciplines.value = discs
+                discs.firstOrNull()?.let { selectVmDiscipline(it) }
+            }
+            isLoadingJournal.value = false
+        }
+    }
+
+    fun selectVmDiscipline(option: VmOption) {
+        selDiscipline.value = option
+        selLessonType.value = null
+        selTeacher.value = null
+        vmLessonTypes.value = emptyList()
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val gId = currentGroupId()
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            runCatching {
+                val types = vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, option.id)
+                vmLessonTypes.value = types
+                types.firstOrNull()?.let { selectVmLessonType(it) }
+            }
+            isLoadingJournal.value = false
+        }
+    }
+
+    fun selectVmLessonType(option: VmOption) {
+        selLessonType.value = option
+        selTeacher.value = null
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val disc = selDiscipline.value ?: return
+        val gId = currentGroupId()
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            runCatching {
+                val teachers = vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, option.id)
+                vmTeachers.value = teachers
+                teachers.firstOrNull()?.let { selectVmTeacher(it) }
+            }
+            isLoadingJournal.value = false
+        }
+    }
+
+    fun selectVmTeacher(option: VmOption) {
+        selTeacher.value = option
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val disc = selDiscipline.value ?: return
+        val lt = selLessonType.value ?: return
+        val gId = currentGroupId()
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            runCatching {
+                vmJournal.value = vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, option.id)
+            }
+            isLoadingJournal.value = false
+        }
+    }
+
+    fun loadKgmaDirectory() {
+        if (isLoadingSchedule.value) return
+        viewModelScope.launch {
+            isLoadingSchedule.value = true
+            runCatching { kgmaApi.fetchDirectory() }
+                .onSuccess { dir ->
+                    kgmaDirectory.value = dir
+                    if (kgmaFacultyId.value.isBlank() && dir.faculties.isNotEmpty()) {
+                        val f = dir.faculties.first()
+                        selectKgmaFaculty(f.id, f.name)
+                    }
+                }
+                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+            isLoadingSchedule.value = false
+        }
+    }
+
+    fun selectKgmaFaculty(id: String, name: String) {
+        val dir = kgmaDirectory.value
+        val c = dir?.coursesByFaculty?.get(id)?.firstOrNull().orEmpty()
+        val g = dir?.groupsByFacultyCourse?.get(id)?.get(c)?.firstOrNull()
+        kgmaFacultyId.value = id
+        kgmaFacultyName.value = name
+        kgmaCourse.value = c
+        kgmaGroupId.value = g?.id.orEmpty()
+        kgmaGroupName.value = g?.name.orEmpty()
+        persistKgmaSelection()
+        if (g != null) fetchKgmaSchedule(g.id)
+    }
+
+    fun selectKgmaCourse(course: String) {
+        val fId = kgmaFacultyId.value
+        val g = kgmaDirectory.value?.groupsByFacultyCourse?.get(fId)?.get(course)?.firstOrNull()
+        kgmaCourse.value = course
+        kgmaGroupId.value = g?.id.orEmpty()
+        kgmaGroupName.value = g?.name.orEmpty()
+        persistKgmaSelection()
+        if (g != null) fetchKgmaSchedule(g.id)
+    }
+
+    fun selectKgmaGroup(id: String, name: String) {
+        kgmaGroupId.value = id
+        kgmaGroupName.value = name
+        persistKgmaSelection()
+        fetchKgmaSchedule(id)
+    }
+
+    private fun persistKgmaSelection() {
+        viewModelScope.launch {
+            prefs.saveKgmaSelection(
+                kgmaFacultyId.value,
+                kgmaFacultyName.value,
+                kgmaCourse.value,
+                kgmaGroupId.value,
+                kgmaGroupName.value
+            )
+        }
+    }
+
+    fun fetchKgmaSchedule(groupId: String = kgmaGroupId.value) {
+        if (groupId.isBlank()) return
+        viewModelScope.launch {
+            isLoadingSchedule.value = true
+            runCatching { kgmaApi.fetchSchedule(groupId) }
+                .onSuccess { kgmaLessons.value = it }
+                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+            isLoadingSchedule.value = false
+        }
+    }
+
+    fun jumpScheduleToWeek(anyDateInWeek: LocalDate) {
+        val monday = anyDateInWeek.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        scheduleWeekMonday.value = monday
+        val groupId = kgmaGroupId.value
+        if (groupId.isBlank()) return
+        viewModelScope.launch {
+            isLoadingSchedule.value = true
+            runCatching { kgmaApi.fetchScheduleForWeek(groupId, monday) }
+                .onSuccess { kgmaLessons.value = it }
+                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+            isLoadingSchedule.value = false
+        }
+    }
+
+    fun stepScheduleWeek(deltaWeeks: Long) {
+        jumpScheduleToWeek(scheduleWeekMonday.value.plusWeeks(deltaWeeks))
+    }
+
+    fun openJournalForSubject(subjectName: String, semesterName: String) {
+        val discs = vmDisciplines.value
+        val normalizedTarget = subjectName.trim().lowercase()
+        val match = discs.firstOrNull { d ->
+            val dl = d.label.lowercase()
+            dl.contains(normalizedTarget) || normalizedTarget.contains(dl.substringBefore("(").trim())
+        } ?: discs.firstOrNull { d ->
+            val firstWord = normalizedTarget.split(" ").firstOrNull { it.length > 3 } ?: ""
+            firstWord.isNotBlank() && d.label.lowercase().contains(firstWord)
+        }
+        if (match != null) {
+            selectVmDiscipline(match)
+        } else {
+            _statusMessage.value = "Opened Journal ($semesterName — $subjectName)"
+        }
+    }
+
+    fun fetchJournalByDate(date: LocalDate) {
+        vmSelectedDate.value = date
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val discs = vmDisciplines.value
+        val gId = currentGroupId()
+        if (gId == 0 || discs.isEmpty()) return
+
+        val fmtShort = DateTimeFormatter.ofPattern("dd.MM.yy")
+        val fmtFull = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+        val targetShort = date.format(fmtShort)
+        val targetFull = date.format(fmtFull)
+        val targetIso = date.toString()
+
+        viewModelScope.launch {
+            isLoadingDateMarks.value = true
+            val collected = runCatching {
+                coroutineScope {
+                    discs.map { disc ->
+                        async {
+                            val list = mutableListOf<DateClassMark>()
+                            val types = runCatching {
+                                vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, disc.id)
+                            }.getOrElse { emptyList() }
+                            for (lt in types) {
+                                val teachers = runCatching {
+                                    vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, lt.id)
+                                }.getOrElse { emptyList() }
+                                for (t in teachers) {
+                                    val entries = runCatching {
+                                        vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, t.id)
+                                    }.getOrElse { emptyList() }
+                                    for (e in entries) {
+                                        val vd = e.visitDate.trim()
+                                        if (vd == targetShort || vd == targetFull || vd == targetIso) {
+                                            list += DateClassMark(
+                                                subject = disc.label,
+                                                lessonType = lt.label,
+                                                teacher = t.label,
+                                                visitDate = vd,
+                                                timesCount = e.timesCount,
+                                                otsenka = e.otsenka,
+                                                scoreBall = e.scoreBall,
+                                                missedHours = e.missedHours,
+                                                attempt = e.attempt
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            list
+                        }
+                    }.awaitAll().flatten()
+                }
+            }.getOrElse { emptyList() }
+            vmDateMarks.value = collected
+            isLoadingDateMarks.value = false
+        }
+    }
+}

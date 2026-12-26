@@ -1,0 +1,156 @@
+package com.kgma.avn.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.util.AppLanguage
+import com.kgma.avn.util.AppStrings
+import com.kgma.avn.util.AppThemeMode
+import com.kgma.avn.util.Translator
+
+@Composable
+fun ProfileScreen(viewModel: AvnViewModel) {
+    val data by viewModel.dashboard.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val lang by viewModel.language.collectAsState()
+    val themeMode by viewModel.themeMode.collectAsState()
+    val accounts by viewModel.savedAccounts.collectAsState()
+    val activeId by viewModel.activeAccountId.collectAsState()
+    val str = AppStrings.of(lang)
+    val p = data.profile
+    val currentGroup = data.groups.maxByOrNull { it.rate }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item("lang_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(str.languageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppLanguage.entries.forEach { option ->
+                            FilterChip(
+                                selected = lang == option,
+                                onClick = { viewModel.setLanguage(option) },
+                                label = { Text(option.displayName) }
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (lang == AppLanguage.RU) "Тема" else "Theme",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { viewModel.setThemeMode(mode) },
+                                label = { Text(if (lang == AppLanguage.RU) mode.ruLabel else mode.enLabel) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item("profile_card") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(str.profileTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    ProfileRow("Full Name", p.fio)
+                    ProfileRow("Student ID / INN", p.inn)
+                    if (currentGroup != null) {
+                        ProfileRow("Course & Group", "Course ${currentGroup.rate} • Group ${currentGroup.nameGroup}")
+                    }
+                    ProfileRow("Birth Date", p.birthDate)
+                    ProfileRow("Gender", Translator.tr(p.gender, lang))
+                    ProfileRow("Citizenship", Translator.tr(p.citizenship, lang))
+                    ProfileRow("Nationality", Translator.tr(p.nationality, lang))
+                    ProfileRow("Email", p.email)
+                    if (p.phone.isNotBlank()) ProfileRow("Phone", p.phone)
+                }
+            }
+        }
+
+        item("actions") {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { viewModel.refresh() },
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (isLoading) str.refreshing else str.refreshData)
+                }
+
+                Button(
+                    onClick = { viewModel.logout() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Logout, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(str.signOut)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileRow(label: String, value: String) {
+    if (value.isBlank()) return
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        }
+        HorizontalDivider(modifier = Modifier.padding(top = 8.dp), color = Color(0xFFF1F5F9))
+    }
+}

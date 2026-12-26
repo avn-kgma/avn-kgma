@@ -1,0 +1,460 @@
+package com.kgma.avn.ui.screens
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kgma.avn.api.JournalEntry
+import com.kgma.avn.api.VmOption
+import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.util.AppStrings
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun JournalScreen(viewModel: AvnViewModel) {
+    val context = LocalContext.current
+    val lang by viewModel.language.collectAsState()
+    val str = AppStrings.of(lang)
+    val years by viewModel.vmYears.collectAsState()
+    val halfYears by viewModel.vmHalfYears.collectAsState()
+    val semesters by viewModel.vmSemesters.collectAsState()
+    val disciplines by viewModel.vmDisciplines.collectAsState()
+    val lessonTypes by viewModel.vmLessonTypes.collectAsState()
+    val teachers by viewModel.vmTeachers.collectAsState()
+    val entries by viewModel.vmJournal.collectAsState()
+    val isLoading by viewModel.isLoadingJournal.collectAsState()
+
+    val selectedDate by viewModel.vmSelectedDate.collectAsState()
+    val dateMarks by viewModel.vmDateMarks.collectAsState()
+    val isLoadingDateMarks by viewModel.isLoadingDateMarks.collectAsState()
+
+    val selYear by viewModel.selYear.collectAsState()
+    val selHalfYear by viewModel.selHalfYear.collectAsState()
+    val selSemester by viewModel.selSemester.collectAsState()
+    val selDiscipline by viewModel.selDiscipline.collectAsState()
+    val selLessonType by viewModel.selLessonType.collectAsState()
+    val selTeacher by viewModel.selTeacher.collectAsState()
+
+    var byDateMode by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item("mode_switch") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = !byDateMode,
+                    onClick = { byDateMode = false },
+                    label = { Text("By Subject") }
+                )
+                FilterChip(
+                    selected = byDateMode,
+                    onClick = { byDateMode = true },
+                    label = { Text("By Date") }
+                )
+            }
+        }
+
+        item("selectors") {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VmDropdown(str.year, selYear, years, Modifier.weight(1f)) { viewModel.selectVmYear(it) }
+                        VmDropdown(str.term, selHalfYear, halfYears, Modifier.weight(1f)) { viewModel.selectVmHalfYear(it) }
+                    }
+                    VmDropdown(str.semester, selSemester, semesters, Modifier.fillMaxWidth()) { viewModel.selectVmSemester(it) }
+
+                    if (!byDateMode) {
+                        VmDropdown(str.subject, selDiscipline, disciplines, Modifier.fillMaxWidth()) { viewModel.selectVmDiscipline(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            VmDropdown(str.classType, selLessonType, lessonTypes, Modifier.weight(1f)) { viewModel.selectVmLessonType(it) }
+                            VmDropdown(str.teacher, selTeacher, teachers, Modifier.weight(1f)) { viewModel.selectVmTeacher(it) }
+                        }
+                    } else {
+                        val fmtDisplay = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d ->
+                                            val picked = LocalDate.of(y, m + 1, d)
+                                            viewModel.fetchJournalByDate(picked)
+                                        },
+                                        selectedDate.year,
+                                        selectedDate.monthValue - 1,
+                                        selectedDate.dayOfMonth
+                                    ).show()
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(selectedDate.format(fmtDisplay))
+                            }
+                            Button(
+                                onClick = { viewModel.fetchJournalByDate(selectedDate) },
+                                enabled = !isLoadingDateMarks && disciplines.isNotEmpty()
+                            ) {
+                                Text("Check")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (byDateMode) {
+            if (isLoadingDateMarks) {
+                item("loading_date") {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                }
+            } else if (dateMarks.isEmpty()) {
+                item("empty_date") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Text(
+                            text = "No class marks found for ${selectedDate.format(DateTimeFormatter.ofPattern("dd.MM.yy"))}. Tap the date above to pick another day.",
+                            modifier = Modifier.padding(16.dp),
+                            color = Color.Gray
+                        )
+                    }
+                }
+            } else {
+                items(dateMarks.size) { i ->
+                    val m = dateMarks[i]
+                    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                    val (statusColor, cardBg) = if (isDarkSurface) {
+                        when (m.attempt) {
+                            1 -> Color(0xFF4ADE80) to Color(0xFF132E20)
+                            2 -> Color(0xFFFB7185) to Color(0xFF361621)
+                            3 -> Color(0xFFFBBF24) to Color(0xFF382811)
+                            else -> Color(0xFF94A3B8) to MaterialTheme.colorScheme.surface
+                        }
+                    } else {
+                        when (m.attempt) {
+                            1 -> Color(0xFF15803D) to Color(0xFFE8FAEF)
+                            2 -> Color(0xFFBE123C) to Color(0xFFFFEEEF)
+                            3 -> Color(0xFFB45309) to Color(0xFFF5CF99)
+                            else -> Color(0xFF475569) to MaterialTheme.colorScheme.surface
+                        }
+                    }
+                    val primaryTextColor = if (isDarkSurface) Color(0xFFF1F5F9) else Color(0xFF111827)
+                    val secondaryTextColor = if (isDarkSurface) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = cardBg)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(m.subject, fontWeight = FontWeight.SemiBold, color = primaryTextColor)
+                                Text(
+                                    text = "${m.lessonType} • ${m.teacher}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = secondaryTextColor
+                                )
+                                Text(
+                                    text = "Hours: ${m.timesCount} • Missed: ${m.missedHours.toInt()} hrs",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryTextColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = m.otsenka.ifBlank { "${m.scoreBall}" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor
+                            )
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        if (isLoading) {
+            item("loading") {
+                Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                }
+            }
+        }
+
+        if (entries.isNotEmpty()) {
+            item("graphs") {
+                JournalAnalyticsCard(entries)
+            }
+
+            item("legend") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LegendDot(str.makeupBefore, Color(0xFF16A34A))
+                    LegendDot(str.makeupAfter, Color(0xFFE11D48))
+                    LegendDot(str.makeupLow, Color(0xFFD97706))
+                }
+            }
+
+            itemsIndexed(entries) { idx, e ->
+                val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                val (statusColor, cardBg) = if (isDarkSurface) {
+                    when (e.attempt) {
+                        1 -> Color(0xFF4ADE80) to Color(0xFF132E20)
+                        2 -> Color(0xFFFB7185) to Color(0xFF361621)
+                        3 -> Color(0xFFFBBF24) to Color(0xFF382811)
+                        else -> Color(0xFF94A3B8) to MaterialTheme.colorScheme.surface
+                    }
+                } else {
+                    when (e.attempt) {
+                        1 -> Color(0xFF15803D) to Color(0xFFE8FAEF)
+                        2 -> Color(0xFFBE123C) to Color(0xFFFFEEEF)
+                        3 -> Color(0xFFB45309) to Color(0xFFF5CF99)
+                        else -> Color(0xFF475569) to MaterialTheme.colorScheme.surface
+                    }
+                }
+                val primaryTextColor = if (isDarkSurface) Color(0xFFF1F5F9) else Color(0xFF111827)
+                val secondaryTextColor = if (isDarkSurface) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = cardBg)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(statusColor.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("${idx + 1}", fontWeight = FontWeight.Bold, color = statusColor)
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(e.visitDate, fontWeight = FontWeight.SemiBold, color = primaryTextColor)
+                            Text(
+                                text = "Hours: ${e.timesCount} • Missed: ${e.missedHours.toInt()} hrs",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryTextColor
+                            )
+                        }
+                        Text(
+                            text = e.otsenka.ifBlank { "${e.scoreBall}" },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = statusColor
+                        )
+                    }
+                }
+            }
+
+            item("summary_footer") {
+                val sumPoints = entries.sumOf { it.scoreBall }
+                val avgPoints = entries.map { it.scoreBall }.average().takeIf { !it.isNaN() } ?: 0.0
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("${str.total}: ${String.format(Locale.US, "%.0f", sumPoints)}", fontWeight = FontWeight.Bold)
+                        Text("${str.averageScore}: ${String.format(Locale.US, "%.2f", avgPoints)}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else if (!isLoading) {
+            item("empty") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Text(
+                        text = "Select a subject and teacher above to view journal & graphs.",
+                        modifier = Modifier.padding(16.dp),
+                        color = Color.Gray
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JournalAnalyticsCard(entries: List<JournalEntry>) {
+    val totalMissed = entries.sumOf { it.missedHours }
+    val avgScore = entries.map { it.scoreBall }.average().takeIf { !it.isNaN() } ?: 0.0
+    val totalScore = entries.sumOf { it.scoreBall }
+    val scores = entries.map { it.scoreBall.toFloat() }
+    val maxScore = (scores.maxOrNull() ?: 5f).coerceAtLeast(1f)
+    val lineColor = MaterialTheme.colorScheme.primary
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Journal & Attendance Graph", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Total Missed", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text("${totalMissed.toInt()} hrs", fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                }
+                Column {
+                    Text("Total Points", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text(String.format(Locale.US, "%.1f", totalScore), fontWeight = FontWeight.Bold)
+                }
+                Column {
+                    Text("Average Score", style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+                    Text(String.format(Locale.US, "%.2f", avgScore), fontWeight = FontWeight.Bold, color = lineColor)
+                }
+            }
+
+            if (scores.size >= 2) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp)
+                        .padding(vertical = 6.dp)
+                ) {
+                    val stepX = size.width / (scores.size - 1).coerceAtLeast(1)
+                    val path = Path()
+                    scores.forEachIndexed { i, v ->
+                        val x = i * stepX
+                        val y = size.height - (v / maxScore) * (size.height - 16f) - 8f
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, color = lineColor, style = Stroke(width = 5f, cap = StrokeCap.Round))
+                    scores.forEachIndexed { i, v ->
+                        val x = i * stepX
+                        val y = size.height - (v / maxScore) * (size.height - 16f) - 8f
+                        drawCircle(color = lineColor, radius = 8f, center = Offset(x, y))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendDot(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(modifier = Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(color))
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.Gray)
+    }
+}
+
+@Composable
+private fun VmDropdown(
+    label: String,
+    selected: VmOption?,
+    options: List<VmOption>,
+    modifier: Modifier = Modifier,
+    onSelect: (VmOption) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            value = selected?.label.orEmpty(),
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, contentDescription = null) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .clickable(enabled = options.isNotEmpty()) { expanded = true }
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { opt ->
+                DropdownMenuItem(
+                    text = { Text(opt.label) },
+                    onClick = {
+                        expanded = false
+                        onSelect(opt)
+                    }
+                )
+            }
+        }
+    }
+}
