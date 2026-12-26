@@ -239,6 +239,15 @@ fun JournalScreen(viewModel: AvnViewModel) {
                                 Text(str.check)
                             }
                         }
+                    } else {
+                        val isAbs = journalMode == JournalMode.ALL_ABSENTEE
+                        Button(
+                            onClick = { viewModel.fetchAllReworks(onlyAbsentee = isAbs) },
+                            enabled = !isLoadingReworks && disciplines.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isLoadingReworks) str.refreshing else if (isAbs) str.absentee else "${str.reworks} (1 & 2)")
+                        }
                     }
                 }
             }
