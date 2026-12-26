@@ -1,7 +1,10 @@
 package com.kgma.avn.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,8 +48,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.ui.AvnViewModel
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LoginScreen(viewModel: AvnViewModel) {
     val savedId by viewModel.savedId.collectAsState()
@@ -60,6 +66,7 @@ fun LoginScreen(viewModel: AvnViewModel) {
     var password by remember(savedPass) { mutableStateOf(savedPass) }
     var rememberMe by remember(savedRemember) { mutableStateOf(savedRemember) }
     var showPassword by remember { mutableStateOf(false) }
+    var accountToRemove by remember { mutableStateOf<SavedAccount?>(null) }
 
     BackHandler(enabled = canCancel || savedAccounts.isNotEmpty()) {
         viewModel.cancelAddAccount()
@@ -172,22 +179,34 @@ fun LoginScreen(viewModel: AvnViewModel) {
                 if (canCancel || savedAccounts.isNotEmpty()) {
                     if (savedAccounts.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text("Saved Accounts", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
+                        Text("Saved Accounts (long-press to remove)", style = MaterialTheme.typography.labelMedium, color = Color.Gray)
                         savedAccounts.forEach { acc ->
-                            OutlinedButton(
-                                onClick = {
-                                    if (acc.password.isNotBlank()) {
-                                        viewModel.switchAccount(acc)
-                                    } else {
-                                        studentId = acc.studentId
-                                        password = ""
-                                    }
-                                },
-                                enabled = !isLoading,
-                                modifier = Modifier.fillMaxWidth()
+                            val suffix = if (acc.password.isBlank()) " • Enter password" else ""
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                    .combinedClickable(
+                                        enabled = !isLoading,
+                                        onClick = {
+                                            if (acc.password.isNotBlank()) {
+                                                viewModel.switchAccount(acc)
+                                            } else {
+                                                studentId = acc.studentId
+                                                password = ""
+                                            }
+                                        },
+                                        onLongClick = { accountToRemove = acc }
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                val suffix = if (acc.password.isBlank()) " • Enter password" else ""
-                                Text("${acc.displayName.ifBlank { acc.studentId }} (${acc.studentId})$suffix")
+                                Text(
+                                    text = "${acc.displayName.ifBlank { acc.studentId }} (${acc.studentId})$suffix",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             }
                         }
                     }
@@ -200,5 +219,29 @@ fun LoginScreen(viewModel: AvnViewModel) {
                 }
             }
         }
+    }
+
+    accountToRemove?.let { acc ->
+        AlertDialog(
+            onDismissRequest = { accountToRemove = null },
+            title = { Text("Remove Account?") },
+            text = {
+                Text("Remove ${acc.displayName.ifBlank { acc.studentId }} (${acc.studentId}) and all its cached data from this device?")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val id = acc.studentId
+                    accountToRemove = null
+                    viewModel.removeSavedAccount(id)
+                }) {
+                    Text("Remove", color = Color(0xFFB91C1C))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountToRemove = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

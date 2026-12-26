@@ -339,13 +339,17 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun logout() {
+    fun logout(removeCompletely: Boolean = false) {
         viewModelScope.launch {
             val curId = activeAccountId.value.ifBlank { _savedId.value }
             api.clearSession()
             vmApi.clearSession()
             if (curId.isNotBlank()) {
-                prefs.clearPasswordForAccount(curId)
+                if (removeCompletely) {
+                    prefs.removeAccount(curId)
+                } else {
+                    prefs.clearPasswordForAccount(curId)
+                }
                 savedAccounts.value = prefs.getSavedAccounts()
             } else {
                 prefs.clearAll()

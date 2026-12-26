@@ -36,6 +36,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +62,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val githubRelease by viewModel.githubRelease.collectAsState()
     val isCheckingGithub by viewModel.isCheckingGithub.collectAsState()
     val str = AppStrings.of(lang)
+    var showLogoutDialog by remember { mutableStateOf(false) }
     val p = data.profile
     val currentGroup = data.groups.maxByOrNull { it.rate }
 
@@ -138,7 +142,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                 }
 
                 Button(
-                    onClick = { viewModel.logout() },
+                    onClick = { showLogoutDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -158,6 +162,30 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                 }
             }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("Logout") },
+            text = { Text("Do you want to keep your Student ID on this device or remove the account completely?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    viewModel.logout(removeCompletely = true)
+                }) {
+                    Text("Remove Completely", color = Color(0xFFB91C1C))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showLogoutDialog = false
+                    viewModel.logout(removeCompletely = false)
+                }) {
+                    Text("Logout Only")
+                }
+            }
+        )
     }
 
     githubRelease?.let { rel ->
