@@ -111,6 +111,9 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val vmDateMarks = MutableStateFlow<List<DateClassMark>>(emptyList())
     val isLoadingDateMarks = MutableStateFlow(false)
 
+    val vmReworks = MutableStateFlow<List<DateClassMark>>(emptyList())
+    val isLoadingReworks = MutableStateFlow(false)
+
     // KGMA Class Schedule state
     val kgmaDirectory = MutableStateFlow<KgmaDirectory?>(null)
     val kgmaFacultyId = MutableStateFlow("")
@@ -717,6 +720,62 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrElse { emptyList() }
             vmDateMarks.value = collected
             isLoadingDateMarks.value = false
+        }
+    }
+
+    fun fetchAllReworks() {
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val discs = vmDisciplines.value
+        val gId = currentGroupId()
+        if (gId == 0 || discs.isEmpty() || isLoadingReworks.value) return
+
+        viewModelScope.launch {
+            isLoadingReworks.value = true
+            val collected = runCatching {
+                coroutineScope {
+                    discs.map { disc ->
+                        async {
+                            val list = mutableListOf<DateClassMark>()
+                            val types = runCatching {
+                                vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, disc.id)
+                            }.getOrElse { emptyList() }
+                            for (lt in types) {
+                                val teachers = runCatching {
+                                    vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, lt.id)
+                                }.getOrElse { emptyList() }
+                                for (t in teachers) {
+                                    val entries = runCatching {
+                                        vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, t.id)
+                                    }.getOrElse { emptyList() }
+                                    for (e in entries) {
+                                        val markTrim = e.otsenka.trim()
+                                        val numMark = markTrim.toIntOrNull()
+                                        val isLowOrAbsent = numMark == null || numMark == 1 || numMark == 2 || e.missedHours > 0
+                                        if (isLowOrAbsent) {
+                                            list += DateClassMark(
+                                                subject = disc.label,
+                                                lessonType = lt.label,
+                                                teacher = t.label,
+                                                visitDate = e.visitDate.trim(),
+                                                timesCount = e.timesCount,
+                                                otsenka = markTrim,
+                                                scoreBall = e.scoreBall,
+                                                missedHours = e.missedHours,
+                                                attempt = e.attempt
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            list
+                        }
+                    }.awaitAll().flatten()
+                }
+            }.getOrElse { emptyList() }
+            vmReworks.value = collected
+            isLoadingReworks.value = false
         }
     }
 }

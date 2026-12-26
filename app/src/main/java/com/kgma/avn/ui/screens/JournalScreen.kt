@@ -64,6 +64,12 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private enum class JournalMode {
+    BY_SUBJECT,
+    BY_DATE,
+    REWORKS
+}
+
 private enum class MarkFilter(val key: String) {
     ALL("all"),
     ABSENTEE("absentee"),
@@ -92,6 +98,9 @@ fun JournalScreen(viewModel: AvnViewModel) {
     val dateMarks by viewModel.vmDateMarks.collectAsState()
     val isLoadingDateMarks by viewModel.isLoadingDateMarks.collectAsState()
 
+    val reworks by viewModel.vmReworks.collectAsState()
+    val isLoadingReworks by viewModel.isLoadingReworks.collectAsState()
+
     val selYear by viewModel.selYear.collectAsState()
     val selHalfYear by viewModel.selHalfYear.collectAsState()
     val selSemester by viewModel.selSemester.collectAsState()
@@ -99,7 +108,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
     val selLessonType by viewModel.selLessonType.collectAsState()
     val selTeacher by viewModel.selTeacher.collectAsState()
 
-    var byDateMode by remember { mutableStateOf(false) }
+    var journalMode by remember { mutableStateOf(JournalMode.BY_SUBJECT) }
     var markFilter by remember { mutableStateOf(MarkFilter.ALL) }
 
     val filteredEntries = remember(entries, markFilter) {
@@ -120,16 +129,27 @@ fun JournalScreen(viewModel: AvnViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item("mode_switch") {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 FilterChip(
-                    selected = !byDateMode,
-                    onClick = { byDateMode = false },
+                    selected = journalMode == JournalMode.BY_SUBJECT,
+                    onClick = { journalMode = JournalMode.BY_SUBJECT },
                     label = { Text(str.bySubject) }
                 )
                 FilterChip(
-                    selected = byDateMode,
-                    onClick = { byDateMode = true },
+                    selected = journalMode == JournalMode.BY_DATE,
+                    onClick = { journalMode = JournalMode.BY_DATE },
                     label = { Text(str.byDate) }
+                )
+                FilterChip(
+                    selected = journalMode == JournalMode.REWORKS,
+                    onClick = {
+                        journalMode = JournalMode.REWORKS
+                        viewModel.fetchAllReworks()
+                    },
+                    label = { Text(str.reworks) }
                 )
             }
         }
@@ -147,13 +167,13 @@ fun JournalScreen(viewModel: AvnViewModel) {
                     }
                     VmDropdown(str.semester, selSemester, semesters, lang, Modifier.fillMaxWidth()) { viewModel.selectVmSemester(it) }
 
-                    if (!byDateMode) {
+                    if (journalMode == JournalMode.BY_SUBJECT) {
                         VmDropdown(str.subject, selDiscipline, disciplines, lang, Modifier.fillMaxWidth()) { viewModel.selectVmDiscipline(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             VmDropdown(str.classType, selLessonType, lessonTypes, lang, Modifier.weight(1f)) { viewModel.selectVmLessonType(it) }
                             VmDropdown(str.teacher, selTeacher, teachers, lang, Modifier.weight(1f)) { viewModel.selectVmTeacher(it) }
                         }
-                    } else {
+                    } else if (journalMode == JournalMode.BY_DATE) {
                         val fmtDisplay = remember { DateTimeFormatter.ofPattern("EEE, dd MMM yyyy", Locale.ENGLISH) }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -186,12 +206,94 @@ fun JournalScreen(viewModel: AvnViewModel) {
                                 Text(str.check)
                             }
                         }
+                    } else {
+                        Button(
+                            onClick = { viewModel.fetchAllReworks() },
+                            enabled = !isLoadingReworks && disciplines.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (isLoadingReworks) str.refreshing else "${str.reworks} (1, 2, ${str.absentee})")
+                        }
                     }
                 }
             }
         }
 
-        if (byDateMode) {
+        if (journalMode == JournalMode.REWORKS) {
+            if (isLoadingReworks) {
+                item("loading_reworks") {
+                    Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                }
+            } else if (reworks.isEmpty()) {
+                item("empty_reworks") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Text(str.noReworks, modifier = Modifier.padding(16.dp), color = Color.Gray)
+                    }
+                }
+            } else {
+                items(reworks.size) { i ->
+                    val m = reworks[i]
+                    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                    val (statusColor, cardBg) = if (isDarkSurface) {
+                        when (m.attempt) {
+                            1 -> Color(0xFF4ADE80) to Color(0xFF132E20)
+                            2 -> Color(0xFFFB7185) to Color(0xFF361621)
+                            3 -> Color(0xFFFBBF24) to Color(0xFF382811)
+                            else -> Color(0xFFFB7185) to Color(0xFF2B1822)
+                        }
+                    } else {
+                        when (m.attempt) {
+                            1 -> Color(0xFF15803D) to Color(0xFFE8FAEF)
+                            2 -> Color(0xFFBE123C) to Color(0xFFFFEEEF)
+                            3 -> Color(0xFFB45309) to Color(0xFFF5CF99)
+                            else -> Color(0xFFBE123C) to Color(0xFFFFF1F2)
+                        }
+                    }
+                    val primaryTextColor = if (isDarkSurface) Color(0xFFF1F5F9) else Color(0xFF111827)
+                    val secondaryTextColor = if (isDarkSurface) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = cardBg)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(Translator.tr(m.subject, lang), fontWeight = FontWeight.SemiBold, color = primaryTextColor)
+                                Text(
+                                    text = "${m.visitDate} • ${Translator.tr(m.lessonType, lang)} • ${m.teacher}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = secondaryTextColor
+                                )
+                                Text(
+                                    text = "${str.hoursLabel}: ${m.timesCount} • ${str.missedLabel}: ${m.missedHours.toInt()} ${str.hrsUnit}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = secondaryTextColor
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = Translator.tr(m.otsenka, lang).ifBlank { "${m.scoreBall}" },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = statusColor
+                            )
+                        }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        if (journalMode == JournalMode.BY_DATE) {
             if (isLoadingDateMarks) {
                 item("loading_date") {
                     Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

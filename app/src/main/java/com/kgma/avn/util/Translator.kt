@@ -62,7 +62,9 @@ data class AppStrings(
     val hoursLabel: String,
     val missedLabel: String,
     val hrsUnit: String,
-    val fetchGithub: String
+    val fetchGithub: String,
+    val reworks: String,
+    val noReworks: String
 ) {
     companion object {
         fun of(lang: AppLanguage): AppStrings = if (lang == AppLanguage.RU) {
@@ -117,7 +119,9 @@ data class AppStrings(
                 hoursLabel = "Часы",
                 missedLabel = "Пропущено",
                 hrsUnit = "ч.",
-                fetchGithub = "Проверить обновления на GitHub"
+                fetchGithub = "Проверить обновления на GitHub",
+                reworks = "Отработки",
+                noReworks = "Отработок (1, 2 или н/б) в этом семестре не найдено!"
             )
         } else {
             AppStrings(
@@ -171,7 +175,9 @@ data class AppStrings(
                 hoursLabel = "Hours",
                 missedLabel = "Missed",
                 hrsUnit = "hrs",
-                fetchGithub = "Fetch Latest from GitHub"
+                fetchGithub = "Fetch Latest from GitHub",
+                reworks = "Reworks",
+                noReworks = "No reworks (1, 2, or absentee) found for this semester!"
             )
         }
     }
