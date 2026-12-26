@@ -67,7 +67,8 @@ import java.util.Locale
 private enum class JournalMode {
     BY_SUBJECT,
     BY_DATE,
-    REWORKS
+    ALL_REWORKS,
+    ALL_ABSENTEE
 }
 
 private enum class MarkFilter(val key: String) {
@@ -129,9 +130,18 @@ fun JournalScreen(viewModel: AvnViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item("mode_switch") {
+            var filterMenuOpen by remember { mutableStateOf(false) }
+            val isFilterActive = journalMode == JournalMode.ALL_REWORKS || journalMode == JournalMode.ALL_ABSENTEE
+            val filterLabel = when (journalMode) {
+                JournalMode.ALL_REWORKS -> str.reworks
+                JournalMode.ALL_ABSENTEE -> str.absentee
+                else -> if (lang == AppLanguage.RU) "Фильтр" else "Filter"
+            }
+
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 FilterChip(
                     selected = journalMode == JournalMode.BY_SUBJECT,
@@ -143,14 +153,37 @@ fun JournalScreen(viewModel: AvnViewModel) {
                     onClick = { journalMode = JournalMode.BY_DATE },
                     label = { Text(str.byDate) }
                 )
-                FilterChip(
-                    selected = journalMode == JournalMode.REWORKS,
-                    onClick = {
-                        journalMode = JournalMode.REWORKS
-                        viewModel.fetchAllReworks()
-                    },
-                    label = { Text(str.reworks) }
-                )
+                Box {
+                    FilterChip(
+                        selected = isFilterActive,
+                        onClick = { filterMenuOpen = true },
+                        label = { Text(filterLabel) },
+                        trailingIcon = {
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    )
+                    DropdownMenu(
+                        expanded = filterMenuOpen,
+                        onDismissRequest = { filterMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("${str.reworks} (1 & 2)") },
+                            onClick = {
+                                filterMenuOpen = false
+                                journalMode = JournalMode.ALL_REWORKS
+                                viewModel.fetchAllReworks(onlyAbsentee = false)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str.absentee) },
+                            onClick = {
+                                filterMenuOpen = false
+                                journalMode = JournalMode.ALL_ABSENTEE
+                                viewModel.fetchAllReworks(onlyAbsentee = true)
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -207,19 +240,20 @@ fun JournalScreen(viewModel: AvnViewModel) {
                             }
                         }
                     } else {
+                        val isAbs = journalMode == JournalMode.ALL_ABSENTEE
                         Button(
-                            onClick = { viewModel.fetchAllReworks() },
+                            onClick = { viewModel.fetchAllReworks(onlyAbsentee = isAbs) },
                             enabled = !isLoadingReworks && disciplines.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(if (isLoadingReworks) str.refreshing else "${str.reworks} (1, 2, ${str.absentee})")
+                            Text(if (isLoadingReworks) str.refreshing else if (isAbs) str.absentee else "${str.reworks} (1 & 2)")
                         }
                     }
                 }
             }
         }
 
-        if (journalMode == JournalMode.REWORKS) {
+        if (journalMode == JournalMode.ALL_REWORKS || journalMode == JournalMode.ALL_ABSENTEE) {
             if (isLoadingReworks) {
                 item("loading_reworks") {
                     Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {

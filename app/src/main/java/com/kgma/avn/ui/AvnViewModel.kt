@@ -723,7 +723,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun fetchAllReworks() {
+    fun fetchAllReworks(onlyAbsentee: Boolean = false) {
         val yr = selYear.value ?: return
         val ws = selHalfYear.value ?: return
         val sem = selSemester.value ?: return
@@ -752,8 +752,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                                     for (e in entries) {
                                         val markTrim = e.otsenka.trim()
                                         val numMark = markTrim.toIntOrNull()
-                                        val isLowOrAbsent = numMark == null || numMark == 1 || numMark == 2 || e.missedHours > 0
-                                        if (isLowOrAbsent) {
+                                        val isAbsent = numMark == null || e.missedHours > 0
+                                        val isLowGrade = numMark == 1 || numMark == 2
+                                        val match = if (onlyAbsentee) isAbsent else isLowGrade
+                                        if (match) {
                                             list += DateClassMark(
                                                 subject = disc.label,
                                                 lessonType = lt.label,
