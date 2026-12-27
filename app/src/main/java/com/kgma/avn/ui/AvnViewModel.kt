@@ -123,6 +123,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val kgmaGroupName = MutableStateFlow("")
     val kgmaLessons = MutableStateFlow<List<ScheduleLesson>>(emptyList())
     val scheduleWeekMonday = MutableStateFlow(LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+    val scheduleSelectedDate = MutableStateFlow(LocalDate.now())
     val isLoadingSchedule = MutableStateFlow(false)
 
     private val _language = MutableStateFlow(AppLanguage.EN)
@@ -643,6 +644,11 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stepScheduleWeek(deltaWeeks: Long) {
         jumpScheduleToWeek(scheduleWeekMonday.value.plusWeeks(deltaWeeks))
+    }
+
+    fun searchScheduleByDate(date: LocalDate) {
+        scheduleSelectedDate.value = date
+        jumpScheduleToWeek(date)
     }
 
     fun openJournalForSubject(subjectName: String, semesterName: String) {

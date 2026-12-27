@@ -3,6 +3,7 @@ package com.kgma.avn.ui.screens
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -61,7 +63,8 @@ import java.util.Locale
 
 private enum class ScheduleRange(val label: String) {
     THREE_DAYS("Today + 2 Days"),
-    WEEK_BROWSER("Week Browser")
+    WEEK_BROWSER("Week Browser"),
+    BY_DATE("By Date")
 }
 
 @Composable
@@ -77,6 +80,7 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
     val groupName by viewModel.kgmaGroupName.collectAsState()
     val lessons by viewModel.kgmaLessons.collectAsState()
     val weekMonday by viewModel.scheduleWeekMonday.collectAsState()
+    val selectedDate by viewModel.scheduleSelectedDate.collectAsState()
     val isLoading by viewModel.isLoadingSchedule.collectAsState()
 
     var selectedRange by remember { mutableStateOf(ScheduleRange.THREE_DAYS) }
@@ -88,7 +92,7 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
     val today = LocalDate.now()
     val thisMonday = remember(today) { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
 
-    val visibleLessons = remember(lessons, selectedRange, today, weekMonday) {
+    val visibleLessons = remember(lessons, selectedRange, today, weekMonday, selectedDate) {
         when (selectedRange) {
             ScheduleRange.THREE_DAYS -> {
                 val allowed = setOf(today.toString(), today.plusDays(1).toString(), today.plusDays(2).toString())
@@ -101,12 +105,17 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                     d != null && !d.isBefore(weekMonday) && !d.isAfter(end)
                 }
             }
+            ScheduleRange.BY_DATE -> {
+                val target = selectedDate.toString()
+                lessons.filter { it.dateIso == target }
+            }
         }
     }
     val groupedByDate = remember(visibleLessons) {
         visibleLessons.groupBy { it.dateIso }
     }
     val dateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH) }
+    val fullDateFmt = remember { DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH) }
     val shortFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH) }
 
     LazyColumn(
@@ -166,23 +175,36 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilterChip(
-                            selected = selectedRange == ScheduleRange.THREE_DAYS,
-                            onClick = {
-                                selectedRange = ScheduleRange.THREE_DAYS
-                                viewModel.fetchKgmaSchedule()
-                            },
-                            label = { Text(str.todayPlus2) }
-                        )
-                        FilterChip(
-                            selected = selectedRange == ScheduleRange.WEEK_BROWSER,
-                            onClick = {
-                                selectedRange = ScheduleRange.WEEK_BROWSER
-                                viewModel.jumpScheduleToWeek(weekMonday)
-                            },
-                            label = { Text(str.weekBrowser) }
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = selectedRange == ScheduleRange.THREE_DAYS,
+                                onClick = {
+                                    selectedRange = ScheduleRange.THREE_DAYS
+                                    viewModel.fetchKgmaSchedule()
+                                },
+                                label = { Text(str.todayPlus2) }
+                            )
+                            FilterChip(
+                                selected = selectedRange == ScheduleRange.WEEK_BROWSER,
+                                onClick = {
+                                    selectedRange = ScheduleRange.WEEK_BROWSER
+                                    viewModel.jumpScheduleToWeek(weekMonday)
+                                },
+                                label = { Text(str.weekBrowser) }
+                            )
+                            FilterChip(
+                                selected = selectedRange == ScheduleRange.BY_DATE,
+                                onClick = {
+                                    selectedRange = ScheduleRange.BY_DATE
+                                    viewModel.searchScheduleByDate(selectedDate)
+                                },
+                                label = { Text(str.byDate) }
+                            )
+                        }
                         if (isLoading) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         }
@@ -217,6 +239,35 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
                                 Icon(Icons.Default.ChevronRight, contentDescription = "Next week")
                             }
                         }
+                    } else if (selectedRange == ScheduleRange.BY_DATE) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { viewModel.searchScheduleByDate(selectedDate.minusDays(1)) }, enabled = !isLoading) {
+                                Icon(Icons.Default.ChevronLeft, contentDescription = "Previous day")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    DatePickerDialog(
+                                        context,
+                                        { _, y, m, d -> viewModel.searchScheduleByDate(LocalDate.of(y, m + 1, d)) },
+                                        selectedDate.year,
+                                        selectedDate.monthValue - 1,
+                                        selectedDate.dayOfMonth
+                                    ).show()
+                                },
+                                enabled = !isLoading
+                            ) {
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(selectedDate.format(fullDateFmt))
+                            }
+                            IconButton(onClick = { viewModel.searchScheduleByDate(selectedDate.plusDays(1)) }, enabled = !isLoading) {
+                                Icon(Icons.Default.ChevronRight, contentDescription = "Next day")
+                            }
+                        }
                     }
                 }
             }
@@ -226,6 +277,7 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
             val rangeDesc = when (selectedRange) {
                 ScheduleRange.THREE_DAYS -> "Today + Next 2 Days"
                 ScheduleRange.WEEK_BROWSER -> "${weekMonday.format(shortFmt)} – ${weekMonday.plusDays(6).format(shortFmt)}, ${weekMonday.year}"
+                ScheduleRange.BY_DATE -> selectedDate.format(fullDateFmt)
             }
             item("empty") {
                 Card(
