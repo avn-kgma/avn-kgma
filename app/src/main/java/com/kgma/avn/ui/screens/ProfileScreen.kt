@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +62,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val activeId by viewModel.activeAccountId.collectAsState()
     val githubRelease by viewModel.githubRelease.collectAsState()
     val isCheckingGithub by viewModel.isCheckingGithub.collectAsState()
+    val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
     val str = AppStrings.of(lang)
     var showLogoutDialog by remember { mutableStateOf(false) }
     val p = data.profile
@@ -101,6 +103,28 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                                 label = { Text(if (lang == AppLanguage.RU) mode.ruLabel else mode.enLabel) }
                             )
                         }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = if (lang == AppLanguage.RU) "Уведомления об оценках" else "Mark & Rework Alerts",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (lang == AppLanguage.RU) "Отслеживать новые оценки и отработки" else "Track new marks & rework updates",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        }
+                        Switch(
+                            checked = markAlertsEnabled,
+                            onCheckedChange = { viewModel.setMarkAlertsEnabled(it) }
+                        )
                     }
                 }
             }

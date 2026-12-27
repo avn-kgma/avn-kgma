@@ -147,6 +147,7 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
     val savedAccounts by viewModel.savedAccounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val markNotifications by viewModel.markNotifications.collectAsState()
+    val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
     val unreadCount = remember(markNotifications) { markNotifications.count { !it.isRead } }
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
@@ -162,13 +163,15 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
         ActivityResultContracts.RequestPermission()
     ) {}
 
-    LaunchedEffect(Unit) {
-        MarkCheckJobService.schedule(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    LaunchedEffect(markAlertsEnabled) {
+        if (markAlertsEnabled) {
+            MarkCheckJobService.schedule(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 

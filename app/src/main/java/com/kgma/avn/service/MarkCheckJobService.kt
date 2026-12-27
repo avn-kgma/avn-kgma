@@ -24,6 +24,7 @@ class MarkCheckJobService : JobService() {
         scope.launch {
             runCatching {
                 val prefs = AuthPreferences(applicationContext)
+                if (!prefs.isMarkAlertsEnabled()) return@runCatching
                 val (studentId, password, _) = prefs.getSavedCredentials()
                 if (studentId.isBlank() || password.isBlank()) return@runCatching
 
@@ -85,6 +86,11 @@ class MarkCheckJobService : JobService() {
                 .setPersisted(false)
                 .build()
             scheduler.schedule(info)
+        }
+
+        fun cancel(context: Context) {
+            val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+            scheduler.cancel(JOB_ID)
         }
     }
 }

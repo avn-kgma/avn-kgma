@@ -14,6 +14,7 @@ import com.kgma.avn.data.AuthPreferences
 import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
+import com.kgma.avn.service.MarkCheckJobService
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
 import com.kgma.avn.util.MarkTracker
@@ -144,12 +145,15 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     val markNotifications = MutableStateFlow<List<MarkNotification>>(emptyList())
     val isCheckingMarks = MutableStateFlow(false)
+    private val _markAlertsEnabled = MutableStateFlow(false)
+    val markAlertsEnabled: StateFlow<Boolean> = _markAlertsEnabled.asStateFlow()
     private var lastAutoCheckedSemKey: String = ""
 
     init {
         viewModelScope.launch {
             _language.value = prefs.getLanguage()
             _themeMode.value = prefs.getThemeMode()
+            _markAlertsEnabled.value = prefs.isMarkAlertsEnabled()
             val accounts = prefs.getSavedAccounts()
             savedAccounts.value = accounts
             val activeId = prefs.getActiveAccountId()
@@ -506,7 +510,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 vmDisciplines.value = discs
                 discs.firstOrNull()?.let { selectVmDiscipline(it) }
                 val semKey = "${activeAccountId.value}_${yr.id}_${ws.id}_${option.id}"
-                if (discs.isNotEmpty() && lastAutoCheckedSemKey != semKey) {
+                if (_markAlertsEnabled.value && discs.isNotEmpty() && lastAutoCheckedSemKey != semKey) {
                     lastAutoCheckedSemKey = semKey
                     checkMarkUpdates(silent = true)
                 }
@@ -872,6 +876,17 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         markNotifications.value = emptyList()
         if (sid.isNotBlank()) {
             viewModelScope.launch { prefs.saveMarkNotifications(sid, emptyList()) }
+        }
+    }
+
+    fun setMarkAlertsEnabled(enabled: Boolean) {
+        _markAlertsEnabled.value = enabled
+        viewModelScope.launch { prefs.setMarkAlertsEnabled(enabled) }
+        if (enabled) {
+            MarkCheckJobService.schedule(getApplication())
+            checkMarkUpdates(silent = true)
+        } else {
+            MarkCheckJobService.cancel(getApplication())
         }
     }
 

@@ -36,6 +36,7 @@ class AuthPreferences(private val context: Context) {
         val SAVED_ACCOUNTS = stringPreferencesKey("saved_accounts")
         val ACTIVE_ACCOUNT_ID = stringPreferencesKey("active_account_id")
         val APP_THEME = stringPreferencesKey("app_theme")
+        val MARK_ALERTS_ENABLED = booleanPreferencesKey("mark_alerts_enabled")
     }
 
     suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
@@ -228,6 +229,16 @@ class AuthPreferences(private val context: Context) {
         if (studentId.isBlank()) return
         context.avnDataStore.edit { prefs ->
             prefs[stringPreferencesKey("mark_notifications_$studentId")] = json.encodeToString(list)
+        }
+    }
+
+    suspend fun isMarkAlertsEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.MARK_ALERTS_ENABLED] ?: false
+    }
+
+    suspend fun setMarkAlertsEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.MARK_ALERTS_ENABLED] = enabled
         }
     }
 }
