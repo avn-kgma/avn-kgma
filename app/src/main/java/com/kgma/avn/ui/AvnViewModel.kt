@@ -12,9 +12,11 @@ import com.kgma.avn.api.VmApiClient
 import com.kgma.avn.api.VmOption
 import com.kgma.avn.data.AuthPreferences
 import com.kgma.avn.model.AvnDashboardData
+import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
+import com.kgma.avn.util.MarkTracker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -140,6 +142,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val githubRelease = MutableStateFlow<GithubReleaseInfo?>(null)
     val isCheckingGithub = MutableStateFlow(false)
 
+    val markNotifications = MutableStateFlow<List<MarkNotification>>(emptyList())
+    val isCheckingMarks = MutableStateFlow(false)
+    private var lastAutoCheckedSemKey: String = ""
+
     init {
         viewModelScope.launch {
             _language.value = prefs.getLanguage()
@@ -168,6 +174,9 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val cached = if (bootId.isNotBlank()) prefs.getCachedDashboardFor(bootId) else prefs.getCachedDashboard()
+            if (bootId.isNotBlank()) {
+                markNotifications.value = prefs.getMarkNotifications(bootId)
+            }
             if (cached != null && bootId.isNotBlank() && bootPass.isNotBlank()) {
                 _dashboard.value = cached
                 activeAccountId.value = bootId
@@ -241,6 +250,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refresh() {
+        lastAutoCheckedSemKey = ""
         val id = _savedId.value
         val pass = _savedPassword.value
         if (id.isNotBlank() && pass.isNotBlank()) {
@@ -293,6 +303,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             _savedId.value = account.studentId
             _savedPassword.value = account.password
             _dashboard.value = prefs.getCachedDashboardFor(account.studentId) ?: AvnDashboardData()
+            markNotifications.value = prefs.getMarkNotifications(account.studentId)
+            lastAutoCheckedSemKey = ""
             _isLoggedIn.value = true
             refreshWithCredentials(account.studentId, account.password, showToast = true)
         }
@@ -493,6 +505,11 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 val discs = vmApi.getDisciplines(yr.id, ws.id, gId, option.id)
                 vmDisciplines.value = discs
                 discs.firstOrNull()?.let { selectVmDiscipline(it) }
+                val semKey = "${activeAccountId.value}_${yr.id}_${ws.id}_${option.id}"
+                if (discs.isNotEmpty() && lastAutoCheckedSemKey != semKey) {
+                    lastAutoCheckedSemKey = semKey
+                    checkMarkUpdates(silent = true)
+                }
             }
             isLoadingJournal.value = false
         }
@@ -784,6 +801,117 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrElse { emptyList() }
             vmReworks.value = collected
             isLoadingReworks.value = false
+        }
+    }
+
+    fun checkMarkUpdates(silent: Boolean = false) {
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val discs = vmDisciplines.value
+        val gId = currentGroupId()
+        val sid = activeAccountId.value.ifBlank { _savedId.value }
+        if (sid.isBlank() || gId == 0 || discs.isEmpty() || isCheckingMarks.value) return
+
+        viewModelScope.launch {
+            isCheckingMarks.value = true
+            markNotifications.value = prefs.getMarkNotifications(sid)
+            val newNotifs = runCatching {
+                MarkTracker.checkForMarkUpdates(
+                    vmApi = vmApi,
+                    prefs = prefs,
+                    studentId = sid,
+                    yrId = yr.id,
+                    wsId = ws.id,
+                    groupId = gId,
+                    semId = sem.id,
+                    disciplines = discs
+                )
+            }.getOrElse { emptyList() }
+            markNotifications.value = prefs.getMarkNotifications(sid)
+            if (newNotifs.isNotEmpty()) {
+                MarkTracker.postSystemNotification(getApplication(), newNotifs, _language.value)
+                _statusMessage.value = if (_language.value == AppLanguage.RU) {
+                    "Обновлений оценок: ${newNotifs.size}"
+                } else {
+                    "${newNotifs.size} mark update(s) found"
+                }
+            } else if (!silent) {
+                _statusMessage.value = if (_language.value == AppLanguage.RU) {
+                    "Новых оценок нет"
+                } else {
+                    "No new mark updates"
+                }
+            }
+            isCheckingMarks.value = false
+        }
+    }
+
+    fun markNotificationRead(id: String) {
+        val sid = activeAccountId.value.ifBlank { _savedId.value }
+        val updated = markNotifications.value.map {
+            if (it.id == id) it.copy(isRead = true) else it
+        }
+        markNotifications.value = updated
+        if (sid.isNotBlank()) {
+            viewModelScope.launch { prefs.saveMarkNotifications(sid, updated) }
+        }
+    }
+
+    fun markAllNotificationsRead() {
+        val sid = activeAccountId.value.ifBlank { _savedId.value }
+        val updated = markNotifications.value.map { it.copy(isRead = true) }
+        markNotifications.value = updated
+        if (sid.isNotBlank()) {
+            viewModelScope.launch { prefs.saveMarkNotifications(sid, updated) }
+        }
+    }
+
+    fun clearNotifications() {
+        val sid = activeAccountId.value.ifBlank { _savedId.value }
+        markNotifications.value = emptyList()
+        if (sid.isNotBlank()) {
+            viewModelScope.launch { prefs.saveMarkNotifications(sid, emptyList()) }
+        }
+    }
+
+    fun openJournalForNotification(notif: MarkNotification) {
+        markNotificationRead(notif.id)
+        val discs = vmDisciplines.value
+        val disc = discs.firstOrNull { it.id == notif.subjectId }
+            ?: discs.firstOrNull { it.label.equals(notif.subjectName, ignoreCase = true) }
+        if (disc == null) {
+            openJournalForSubject(notif.subjectName, selSemester.value?.label.orEmpty())
+            return
+        }
+        selDiscipline.value = disc
+        selLessonType.value = null
+        selTeacher.value = null
+        vmLessonTypes.value = emptyList()
+        vmTeachers.value = emptyList()
+        vmJournal.value = emptyList()
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val gId = currentGroupId()
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            runCatching {
+                val types = vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, disc.id)
+                vmLessonTypes.value = types
+                val lt = types.firstOrNull { it.id == notif.lessonTypeId } ?: types.firstOrNull()
+                if (lt != null) {
+                    selLessonType.value = lt
+                    val teachers = vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, lt.id)
+                    vmTeachers.value = teachers
+                    val t = teachers.firstOrNull { it.id == notif.teacherId } ?: teachers.firstOrNull()
+                    if (t != null) {
+                        selTeacher.value = t
+                        vmJournal.value = vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, t.id)
+                    }
+                }
+            }
+            isLoadingJournal.value = false
         }
     }
 }

@@ -64,7 +64,14 @@ data class AppStrings(
     val hrsUnit: String,
     val fetchGithub: String,
     val reworks: String,
-    val noReworks: String
+    val noReworks: String,
+    val notifications: String,
+    val checkNow: String,
+    val markAllRead: String,
+    val clearAll: String,
+    val reworkUpdated: String,
+    val newMarkLabel: String,
+    val noNotifications: String
 ) {
     companion object {
         fun of(lang: AppLanguage): AppStrings = if (lang == AppLanguage.RU) {
@@ -121,7 +128,14 @@ data class AppStrings(
                 hrsUnit = "ч.",
                 fetchGithub = "Проверить обновления на GitHub",
                 reworks = "Отработки",
-                noReworks = "Отработок (1, 2 или н/б) в этом семестре не найдено!"
+                noReworks = "Отработок (1, 2 или н/б) в этом семестре не найдено!",
+                notifications = "Обновления оценок",
+                checkNow = "Проверить",
+                markAllRead = "Прочитать все",
+                clearAll = "Очистить",
+                reworkUpdated = "Отработка",
+                newMarkLabel = "Новая оценка",
+                noNotifications = "Новых оценок и отработок пока нет. Нажмите «Проверить» для сканирования."
             )
         } else {
             AppStrings(
@@ -177,7 +191,14 @@ data class AppStrings(
                 hrsUnit = "hrs",
                 fetchGithub = "Fetch Latest from GitHub",
                 reworks = "Reworks",
-                noReworks = "No reworks (1, 2, or absentee) found for this semester!"
+                noReworks = "No reworks (1, 2, or absentee) found for this semester!",
+                notifications = "Mark Updates",
+                checkNow = "Check Now",
+                markAllRead = "Mark Read",
+                clearAll = "Clear",
+                reworkUpdated = "Rework",
+                newMarkLabel = "New Mark",
+                noNotifications = "No mark or rework updates yet. Tap Check Now to scan all subjects."
             )
         }
     }

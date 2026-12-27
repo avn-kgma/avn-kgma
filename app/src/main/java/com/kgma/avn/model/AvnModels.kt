@@ -94,3 +94,21 @@ data class AvnDashboardData(
     val totalDebt: Double
         get() = contracts.sumOf { it.debtAmount }
 }
+
+@Serializable
+data class MarkNotification(
+    val id: String,
+    val subjectId: Int,
+    val subjectName: String,
+    val lessonTypeId: Int,
+    val lessonType: String,
+    val teacherId: Int,
+    val teacher: String,
+    val visitDate: String,
+    val oldMark: String,
+    val newMark: String,
+    val scoreBall: Double = 0.0,
+    val isRework: Boolean = false,
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val isRead: Boolean = false
+)

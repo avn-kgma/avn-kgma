@@ -1,10 +1,14 @@
 package com.kgma.avn
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -16,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -28,6 +34,7 @@ import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,13 +58,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kgma.avn.service.MarkCheckJobService
 import com.kgma.avn.ui.AvnViewModel
 import com.kgma.avn.ui.screens.FinanceScreen
 import com.kgma.avn.ui.screens.HomeScreen
 import com.kgma.avn.ui.screens.JournalScreen
 import com.kgma.avn.ui.screens.LoginScreen
+import com.kgma.avn.ui.screens.NotificationsSheet
 import com.kgma.avn.ui.screens.ProfileScreen
 import com.kgma.avn.ui.screens.ScheduleScreen
 import com.kgma.avn.ui.theme.AvnKgmaTheme
@@ -79,7 +90,8 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
             AvnKgmaTheme(darkTheme = isDark) {
-                AvnAppRoot(viewModel = vm)
+                val openNotifications = intent?.getBooleanExtra("open_notifications", false) == true
+                AvnAppRoot(viewModel = vm, openNotificationsOnLaunch = openNotifications)
             }
         }
     }
@@ -111,7 +123,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AvnAppRoot(viewModel: AvnViewModel = viewModel()) {
+fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch: Boolean = false) {
     val isRestoring by viewModel.isRestoringSession.collectAsState()
     val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     if (isRestoring) {
@@ -134,13 +146,31 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel()) {
     val dashboard by viewModel.dashboard.collectAsState()
     val savedAccounts by viewModel.savedAccounts.collectAsState()
     val activeAccountId by viewModel.activeAccountId.collectAsState()
+    val markNotifications by viewModel.markNotifications.collectAsState()
+    val unreadCount = remember(markNotifications) { markNotifications.count { !it.isRead } }
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
+    val context = LocalContext.current
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showProfileSheet by remember { mutableStateOf(false) }
+    var showNotificationsSheet by remember { mutableStateOf(openNotificationsOnLaunch) }
     var showAccountMenu by remember { mutableStateOf(false) }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    LaunchedEffect(Unit) {
+        MarkCheckJobService.schedule(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let {
@@ -199,6 +229,19 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel()) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showNotificationsSheet = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (unreadCount > 0) {
+                                    Badge {
+                                        Text(if (unreadCount > 99) "99+" else unreadCount.toString())
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.Notifications, contentDescription = str.notifications)
+                        }
+                    }
                     IconButton(onClick = { viewModel.refresh(); viewModel.fetchKgmaSchedule() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh")
                     }
@@ -263,6 +306,19 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel()) {
     if (showProfileSheet) {
         ModalBottomSheet(onDismissRequest = { showProfileSheet = false }) {
             ProfileScreen(viewModel)
+        }
+    }
+
+    if (showNotificationsSheet) {
+        ModalBottomSheet(onDismissRequest = { showNotificationsSheet = false }) {
+            NotificationsSheet(
+                viewModel = viewModel,
+                onNotificationClick = { notif ->
+                    showNotificationsSheet = false
+                    viewModel.openJournalForNotification(notif)
+                    scope.launch { pagerState.animateScrollToPage(2) }
+                }
+            )
         }
     }
 }

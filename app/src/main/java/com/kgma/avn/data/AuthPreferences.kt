@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kgma.avn.model.AvnDashboardData
+import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
@@ -178,6 +179,7 @@ class AuthPreferences(private val context: Context) {
             val updated = current.filterNot { it.studentId == studentId }
             prefs[Keys.SAVED_ACCOUNTS] = json.encodeToString(updated)
             prefs.remove(stringPreferencesKey("cached_data_$studentId"))
+            prefs.remove(stringPreferencesKey("mark_notifications_$studentId"))
             if (prefs[Keys.ACTIVE_ACCOUNT_ID] == studentId) {
                 prefs.remove(Keys.ACTIVE_ACCOUNT_ID)
                 prefs.remove(Keys.STUDENT_ID)
@@ -199,6 +201,33 @@ class AuthPreferences(private val context: Context) {
             if (studentId.isNotBlank()) {
                 prefs[stringPreferencesKey("cached_data_$studentId")] = encoded
             }
+        }
+    }
+
+    suspend fun getMarkSnapshot(studentId: String, semKey: String): Map<String, String>? {
+        val raw = context.avnDataStore.data.first()[stringPreferencesKey("mark_snapshot_${studentId}_$semKey")]
+            ?: return null
+        return runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+    }
+
+    suspend fun saveMarkSnapshot(studentId: String, semKey: String, snapshot: Map<String, String>) {
+        if (studentId.isBlank()) return
+        context.avnDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("mark_snapshot_${studentId}_$semKey")] = json.encodeToString(snapshot)
+        }
+    }
+
+    suspend fun getMarkNotifications(studentId: String): List<MarkNotification> {
+        if (studentId.isBlank()) return emptyList()
+        val raw = context.avnDataStore.data.first()[stringPreferencesKey("mark_notifications_$studentId")]
+            ?: return emptyList()
+        return runCatching { json.decodeFromString<List<MarkNotification>>(raw) }.getOrElse { emptyList() }
+    }
+
+    suspend fun saveMarkNotifications(studentId: String, list: List<MarkNotification>) {
+        if (studentId.isBlank()) return
+        context.avnDataStore.edit { prefs ->
+            prefs[stringPreferencesKey("mark_notifications_$studentId")] = json.encodeToString(list)
         }
     }
 }
