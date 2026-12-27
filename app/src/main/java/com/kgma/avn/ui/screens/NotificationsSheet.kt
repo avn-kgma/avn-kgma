@@ -27,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.ui.AvnViewModel
-import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppStrings
 import com.kgma.avn.util.Translator
 import java.text.SimpleDateFormat
@@ -56,7 +54,6 @@ fun NotificationsSheet(
 ) {
     val notifications by viewModel.markNotifications.collectAsState()
     val isChecking by viewModel.isCheckingMarks.collectAsState()
-    val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
     val timeFmt = remember { SimpleDateFormat("MMM d, HH:mm", Locale.ENGLISH) }
@@ -91,33 +88,6 @@ fun NotificationsSheet(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(str.checkNow)
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                    text = if (lang == AppLanguage.RU) "Автопроверка и уведомления" else "Background Mark Alerts",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = if (lang == AppLanguage.RU) "Уведомлять о новых оценках и отработках" else "Notify when teachers add or update marks",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray
-                )
-            }
-            Switch(
-                checked = markAlertsEnabled,
-                onCheckedChange = { viewModel.setMarkAlertsEnabled(it) }
-            )
         }
 
         if (notifications.isNotEmpty()) {
