@@ -34,8 +34,12 @@ class MarkCheckJobService : JobService() {
                 val vmOk = vmApi.login(studentId, password).isSuccess
                 if (!avnOk || !vmOk) return@runCatching
 
-                val dashboard = runCatching { avnApi.fetchDashboard() }.getOrNull()
-                val groupId = dashboard?.groups?.firstOrNull()?.id ?: return@runCatching
+                val dashboard = prefs.getCachedDashboardFor(studentId)
+                    ?: avnApi.fetchAllDashboardData().getOrNull()
+                val groups = dashboard?.groups.orEmpty()
+                val groupId = groups.maxByOrNull { it.rate }?.idGroup
+                    ?: groups.firstOrNull()?.idGroup
+                    ?: return@runCatching
                 val years = vmApi.getYears()
                 val yr = years.firstOrNull { it.isDefault } ?: years.firstOrNull() ?: return@runCatching
                 val halfYears = vmApi.getHalfYears()
