@@ -111,6 +111,13 @@ fun JournalScreen(viewModel: AvnViewModel) {
 
     var journalMode by remember { mutableStateOf(JournalMode.BY_SUBJECT) }
     var markFilter by remember { mutableStateOf(MarkFilter.ALL) }
+    val subjectModeSignal by viewModel.journalSubjectModeSignal.collectAsState()
+
+    androidx.compose.runtime.LaunchedEffect(subjectModeSignal) {
+        if (subjectModeSignal > 0) {
+            journalMode = JournalMode.BY_SUBJECT
+        }
+    }
 
     val filteredEntries = remember(entries, markFilter) {
         when (markFilter) {

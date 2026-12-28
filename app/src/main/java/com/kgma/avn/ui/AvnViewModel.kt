@@ -18,6 +18,7 @@ import com.kgma.avn.service.MarkCheckJobService
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
 import com.kgma.avn.util.MarkTracker
+import com.kgma.avn.util.Translator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -101,6 +102,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val vmLessonTypes = MutableStateFlow<List<VmOption>>(emptyList())
     val vmTeachers = MutableStateFlow<List<VmOption>>(emptyList())
     val vmJournal = MutableStateFlow<List<JournalEntry>>(emptyList())
+    val journalSubjectModeSignal = MutableStateFlow(0)
 
     val selYear = MutableStateFlow<VmOption?>(null)
     val selHalfYear = MutableStateFlow<VmOption?>(null)
@@ -672,20 +674,118 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         jumpScheduleToWeek(date)
     }
 
-    fun openJournalForSubject(subjectName: String, semesterName: String) {
-        val discs = vmDisciplines.value
-        val normalizedTarget = subjectName.trim().lowercase()
-        val match = discs.firstOrNull { d ->
-            val dl = d.label.lowercase()
-            dl.contains(normalizedTarget) || normalizedTarget.contains(dl.substringBefore("(").trim())
+    private fun matchDiscipline(discs: List<VmOption>, subjectName: String): VmOption? {
+        if (discs.isEmpty()) return null
+        val targetRaw = subjectName.trim().lowercase()
+        val targetClean = targetRaw.substringBefore("(").trim()
+        val targetEn = Translator.tr(subjectName, AppLanguage.EN).trim().lowercase().substringBefore("(").trim()
+        val targetWords = targetClean.split(Regex("[\\s,./-]+")).filter { it.length >= 3 }.toSet()
+
+        return discs.firstOrNull { d ->
+            val dl = d.label.trim().lowercase()
+            val dClean = dl.substringBefore("(").trim()
+            val dEn = Translator.tr(d.label, AppLanguage.EN).trim().lowercase().substringBefore("(").trim()
+            dl == targetRaw || dClean == targetClean || dEn == targetEn
         } ?: discs.firstOrNull { d ->
-            val firstWord = normalizedTarget.split(" ").firstOrNull { it.length > 3 } ?: ""
-            firstWord.isNotBlank() && d.label.lowercase().contains(firstWord)
+            val dl = d.label.trim().lowercase()
+            val dClean = dl.substringBefore("(").trim()
+            val dEn = Translator.tr(d.label, AppLanguage.EN).trim().lowercase().substringBefore("(").trim()
+            (targetClean.isNotBlank() && (dClean.contains(targetClean) || targetClean.contains(dClean))) ||
+                (targetEn.isNotBlank() && (dEn.contains(targetEn) || targetEn.contains(dEn)))
+        } ?: discs.mapNotNull { d ->
+            val dWords = d.label.trim().lowercase().substringBefore("(")
+                .split(Regex("[\\s,./-]+")).filter { it.length >= 3 }.toSet()
+            val overlap = targetWords.intersect(dWords).size
+            if (overlap > 0) d to overlap else null
+        }.maxByOrNull { it.second }?.first
+    }
+
+    fun openJournalForSubject(subjectName: String, semesterName: String) {
+        journalSubjectModeSignal.value = journalSubjectModeSignal.value + 1
+
+        val semNum = Regex("\\d+").find(semesterName)?.value
+        val curSemNum = selSemester.value?.label?.let { Regex("\\d+").find(it)?.value }
+        val sameSem = semNum == null || curSemNum == null || semNum == curSemNum
+
+        if (sameSem) {
+            val localMatch = matchDiscipline(vmDisciplines.value, subjectName)
+            if (localMatch != null) {
+                selectVmDiscipline(localMatch)
+                return
+            }
         }
-        if (match != null) {
-            selectVmDiscipline(match)
-        } else {
+
+        val gId = currentGroupId()
+        if (gId == 0) {
             _statusMessage.value = "Opened Journal ($semesterName — $subjectName)"
+            return
+        }
+
+        viewModelScope.launch {
+            isLoadingJournal.value = true
+            try {
+                if (vmApi.currentUserId == 0) {
+                    val id = _savedId.value
+                    val pass = _savedPassword.value
+                    if (id.isNotBlank() && pass.isNotBlank()) {
+                        vmApi.login(id, pass)
+                    }
+                }
+                val years = vmYears.value.ifEmpty { vmApi.getYears().also { vmYears.value = it } }
+                val halfYears = vmHalfYears.value.ifEmpty { vmApi.getHalfYears().also { vmHalfYears.value = it } }
+                val curYear = selYear.value ?: years.firstOrNull { it.isDefault } ?: years.firstOrNull()
+                val curWs = selHalfYear.value ?: halfYears.firstOrNull { it.isDefault } ?: halfYears.firstOrNull()
+
+                // Order years (current first) and half-years (current first)
+                val orderedYears = buildList {
+                    if (curYear != null) add(curYear)
+                    years.filter { it.id != curYear?.id }.forEach { add(it) }
+                }
+                val orderedWs = buildList {
+                    if (curWs != null) add(curWs)
+                    halfYears.filter { it.id != curWs?.id }.forEach { add(it) }
+                }
+
+                var found = false
+                outer@ for (yr in orderedYears) {
+                    for (ws in orderedWs) {
+                        val sems = if (yr.id == selYear.value?.id && ws.id == selHalfYear.value?.id && vmSemesters.value.isNotEmpty()) {
+                            vmSemesters.value
+                        } else {
+                            runCatching { vmApi.getSemesters(yr.id, ws.id, gId) }.getOrElse { emptyList() }
+                        }
+                        val orderedSems = if (semNum != null) {
+                            val matching = sems.filter { Regex("\\d+").find(it.label)?.value == semNum }
+                            val others = sems.filter { Regex("\\d+").find(it.label)?.value != semNum }
+                            matching + others
+                        } else sems
+
+                        for (sem in orderedSems) {
+                            val discs = if (yr.id == selYear.value?.id && ws.id == selHalfYear.value?.id && sem.id == selSemester.value?.id && vmDisciplines.value.isNotEmpty()) {
+                                vmDisciplines.value
+                            } else {
+                                runCatching { vmApi.getDisciplines(yr.id, ws.id, gId, sem.id) }.getOrElse { emptyList() }
+                            }
+                            val m = matchDiscipline(discs, subjectName)
+                            if (m != null) {
+                                selYear.value = yr
+                                selHalfYear.value = ws
+                                vmSemesters.value = sems
+                                selSemester.value = sem
+                                vmDisciplines.value = discs
+                                selectVmDiscipline(m)
+                                found = true
+                                break@outer
+                            }
+                        }
+                    }
+                }
+                if (!found) {
+                    _statusMessage.value = "Could not find $subjectName in Journal"
+                }
+            } finally {
+                isLoadingJournal.value = false
+            }
         }
     }
 
@@ -891,6 +991,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openJournalForNotification(notif: MarkNotification) {
+        journalSubjectModeSignal.value = journalSubjectModeSignal.value + 1
         markNotificationRead(notif.id)
         val discs = vmDisciplines.value
         val disc = discs.firstOrNull { it.id == notif.subjectId }
