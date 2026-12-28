@@ -612,21 +612,6 @@ fun JournalScreen(viewModel: AvnViewModel) {
     }
 }
 
-private fun parseVisitDate(raw: String): LocalDate? {
-    val s = raw.trim()
-    if (s.isBlank()) return null
-    val formats = listOf(
-        DateTimeFormatter.ofPattern("dd.MM.yy"),
-        DateTimeFormatter.ofPattern("dd.MM.yyyy"),
-        DateTimeFormatter.ISO_LOCAL_DATE
-    )
-    for (fmt in formats) {
-        val parsed = runCatching { LocalDate.parse(s, fmt) }.getOrNull()
-        if (parsed != null) return parsed
-    }
-    return null
-}
-
 @Composable
 private fun JournalAnalyticsCard(entries: List<JournalEntry>, str: AppStrings) {
     val totalMissed = entries.sumOf { it.missedHours }
@@ -683,21 +668,6 @@ private fun JournalAnalyticsCard(entries: List<JournalEntry>, str: AppStrings) {
             }
         }
     }
-}
-
-private fun parseVisitDate(raw: String): LocalDate? {
-    val s = raw.trim()
-    if (s.isBlank()) return null
-    val formats = listOf(
-        DateTimeFormatter.ofPattern("dd.MM.yy"),
-        DateTimeFormatter.ofPattern("dd.MM.yyyy"),
-        DateTimeFormatter.ISO_LOCAL_DATE
-    )
-    for (fmt in formats) {
-        val parsed = runCatching { LocalDate.parse(s, fmt) }.getOrNull()
-        if (parsed != null) return parsed
-    }
-    return null
 }
 
 @Composable
