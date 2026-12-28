@@ -1,5 +1,6 @@
 package com.kgma.avn.api
 
+import android.util.Base64
 import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.NewsItem
 import com.kgma.avn.model.PaymentContract
@@ -164,8 +165,23 @@ class AvnApiClient {
             citizenship = Translator.translate(d["Citizenship"]?.jsonPrimitive?.contentOrNull.orEmpty()),
             inn = d["INN"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
             phone = d["phone_mobile"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
-            email = d["email"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+            email = d["email"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty(),
+            photoBase64 = fetchPhotoBase64()
         )
+    }
+
+    private fun fetchPhotoBase64(): String {
+        return runCatching {
+            val root = getJsonObject("/profile/photo")
+            val arr = root["data"] as? JsonArray ?: return ""
+            val first = arr.firstOrNull() as? JsonObject ?: return ""
+            val photoObj = first["photo"] as? JsonObject ?: return ""
+            val dataArr = photoObj["data"] as? JsonArray ?: return ""
+            val bytes = ByteArray(dataArr.size) { idx ->
+                (dataArr[idx].jsonPrimitive.intOrNull ?: 0).toByte()
+            }
+            if (bytes.isEmpty()) "" else Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrElse { "" }
     }
 
     private fun fetchGroups(): List<StudentGroup> {

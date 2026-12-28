@@ -18,7 +18,8 @@ data class StudentProfile(
     val citizenship: String = "",
     val inn: String = "",
     val phone: String = "",
-    val email: String = ""
+    val email: String = "",
+    val photoBase64: String = ""
 )
 
 @Serializable
