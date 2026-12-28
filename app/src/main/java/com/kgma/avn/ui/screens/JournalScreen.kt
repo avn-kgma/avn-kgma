@@ -111,7 +111,20 @@ fun JournalScreen(viewModel: AvnViewModel) {
 
     var journalMode by remember { mutableStateOf(JournalMode.BY_SUBJECT) }
     var markFilter by remember { mutableStateOf(MarkFilter.ALL) }
+    var reworkSubjectFilter by remember { mutableStateOf<VmOption?>(null) }
+    var sortNewestFirst by remember { mutableStateOf(true) }
     val subjectModeSignal by viewModel.journalSubjectModeSignal.collectAsState()
+
+    val displayedReworks = remember(reworks, reworkSubjectFilter, sortNewestFirst) {
+        val filtered = reworkSubjectFilter?.let { subj ->
+            reworks.filter { it.subject == subj.label }
+        } ?: reworks
+        if (sortNewestFirst) {
+            filtered.sortedByDescending { parseVisitDate(it.visitDate) ?: LocalDate.MIN }
+        } else {
+            filtered.sortedBy { parseVisitDate(it.visitDate) ?: LocalDate.MAX }
+        }
+    }
 
     androidx.compose.runtime.LaunchedEffect(subjectModeSignal) {
         if (subjectModeSignal > 0) {
@@ -248,12 +261,67 @@ fun JournalScreen(viewModel: AvnViewModel) {
                         }
                     } else {
                         val isAbs = journalMode == JournalMode.ALL_ABSENTEE
-                        Button(
-                            onClick = { viewModel.fetchAllReworks(onlyAbsentee = isAbs) },
-                            enabled = !isLoadingReworks && disciplines.isNotEmpty(),
+                        val allSubjectsOpt = remember(lang) {
+                            VmOption(id = -1, label = if (lang == AppLanguage.RU) "Все предметы" else "All Subjects")
+                        }
+                        val subjectOptions = remember(allSubjectsOpt, disciplines) {
+                            listOf(allSubjectsOpt) + disciplines
+                        }
+                        val activeSubj = reworkSubjectFilter?.takeIf { s -> disciplines.any { it.id == s.id } } ?: allSubjectsOpt
+                        VmDropdown(
+                            label = str.subject,
+                            selected = activeSubj,
+                            options = subjectOptions,
+                            lang = lang,
                             modifier = Modifier.fillMaxWidth()
+                        ) { opt ->
+                            reworkSubjectFilter = if (opt.id == -1) null else opt
+                        }
+
+                        var sortMenuOpen by remember { mutableStateOf(false) }
+                        val sortLabel = if (sortNewestFirst) {
+                            if (lang == AppLanguage.RU) "Сначала новые" else "Newest → Oldest"
+                        } else {
+                            if (lang == AppLanguage.RU) "Сначала старые" else "Oldest → Newest"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (isLoadingReworks) str.refreshing else if (isAbs) str.absentee else "${str.reworks} (1 & 2)")
+                            Box(modifier = Modifier.weight(1f)) {
+                                OutlinedButton(
+                                    onClick = { sortMenuOpen = true },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(sortLabel, maxLines = 1)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (lang == AppLanguage.RU) "Сначала новые" else "Newest → Oldest") },
+                                        onClick = {
+                                            sortNewestFirst = true
+                                            sortMenuOpen = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(if (lang == AppLanguage.RU) "Сначала старые" else "Oldest → Newest") },
+                                        onClick = {
+                                            sortNewestFirst = false
+                                            sortMenuOpen = false
+                                        }
+                                    )
+                                }
+                            }
+                            Button(
+                                onClick = { viewModel.fetchAllReworks(onlyAbsentee = isAbs) },
+                                enabled = !isLoadingReworks && disciplines.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (isLoadingReworks) str.refreshing else if (isAbs) str.absentee else "${str.reworks} (1 & 2)")
+                            }
                         }
                     }
                 }
@@ -267,7 +335,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
                         CircularProgressIndicator(modifier = Modifier.size(28.dp))
                     }
                 }
-            } else if (reworks.isEmpty()) {
+            } else if (displayedReworks.isEmpty()) {
                 item("empty_reworks") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -277,8 +345,8 @@ fun JournalScreen(viewModel: AvnViewModel) {
                     }
                 }
             } else {
-                items(reworks.size) { i ->
-                    val m = reworks[i]
+                items(displayedReworks.size) { i ->
+                    val m = displayedReworks[i]
                     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                     val (statusColor, cardBg) = if (isDarkSurface) {
                         when (m.attempt) {
@@ -544,6 +612,21 @@ fun JournalScreen(viewModel: AvnViewModel) {
     }
 }
 
+private fun parseVisitDate(raw: String): LocalDate? {
+    val s = raw.trim()
+    if (s.isBlank()) return null
+    val formats = listOf(
+        DateTimeFormatter.ofPattern("dd.MM.yy"),
+        DateTimeFormatter.ofPattern("dd.MM.yyyy"),
+        DateTimeFormatter.ISO_LOCAL_DATE
+    )
+    for (fmt in formats) {
+        val parsed = runCatching { LocalDate.parse(s, fmt) }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
+}
+
 @Composable
 private fun JournalAnalyticsCard(entries: List<JournalEntry>, str: AppStrings) {
     val totalMissed = entries.sumOf { it.missedHours }
@@ -602,6 +685,21 @@ private fun JournalAnalyticsCard(entries: List<JournalEntry>, str: AppStrings) {
     }
 }
 
+private fun parseVisitDate(raw: String): LocalDate? {
+    val s = raw.trim()
+    if (s.isBlank()) return null
+    val formats = listOf(
+        DateTimeFormatter.ofPattern("dd.MM.yy"),
+        DateTimeFormatter.ofPattern("dd.MM.yyyy"),
+        DateTimeFormatter.ISO_LOCAL_DATE
+    )
+    for (fmt in formats) {
+        val parsed = runCatching { LocalDate.parse(s, fmt) }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
+}
+
 @Composable
 private fun LegendDot(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -648,4 +746,19 @@ private fun VmDropdown(
             }
         }
     }
+}
+
+private fun parseVisitDate(raw: String): LocalDate? {
+    val s = raw.trim()
+    if (s.isBlank()) return null
+    val formats = listOf(
+        DateTimeFormatter.ofPattern("dd.MM.yy"),
+        DateTimeFormatter.ofPattern("dd.MM.yyyy"),
+        DateTimeFormatter.ISO_LOCAL_DATE
+    )
+    for (fmt in formats) {
+        val parsed = runCatching { LocalDate.parse(s, fmt) }.getOrNull()
+        if (parsed != null) return parsed
+    }
+    return null
 }
