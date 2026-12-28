@@ -2,16 +2,13 @@ package com.kgma.avn
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Bundle
-import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -20,11 +17,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -63,9 +58,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -157,13 +149,6 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
     val markNotifications by viewModel.markNotifications.collectAsState()
     val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
     val unreadCount = remember(markNotifications) { markNotifications.count { !it.isRead } }
-    val avatarBitmap = remember(dashboard.profile.photoBase64) {
-        val b64 = dashboard.profile.photoBase64
-        if (b64.isBlank()) null else runCatching {
-            val bytes = Base64.decode(b64, Base64.DEFAULT)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }.getOrNull()
-    }
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
     val context = LocalContext.current
@@ -206,17 +191,6 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.clickable { showAccountMenu = true }
                         ) {
-                            if (avatarBitmap != null) {
-                                Image(
-                                    bitmap = avatarBitmap,
-                                    contentDescription = "Profile photo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
                             Text(
                                 text = dashboard.profile.fio.trim().ifBlank { "avn-kgma" },
                                 maxLines = 1,
