@@ -184,7 +184,8 @@ object MarkTracker {
             } else {
                 n.newMark.ifBlank { n.scoreBall.toString() }
             }
-            text = "${n.visitDate}: $markStr"
+            val quip = quipForMark(n.newMark, n.id)
+            text = if (quip.isNotBlank()) "${n.visitDate}: $markStr — $quip" else "${n.visitDate}: $markStr"
         } else {
             title = if (lang == AppLanguage.RU) {
                 "Обновления оценок (${newNotifs.size})"
@@ -206,5 +207,47 @@ object MarkTracker {
             .build()
 
         NotificationManagerCompat.from(context).notify(2001, notification)
+    }
+
+    fun quipForMark(newMark: String, seed: String = ""): String {
+        val trimmed = newMark.trim()
+        val num = trimmed.toIntOrNull()
+        val pool: List<String> = when {
+            num == 1 -> listOf(
+                "you got a 1 try harder and prepare your ass for that rework",
+                "A 1?! Lock in, it's rework season now.",
+                "Ouch, 1! Time to grind and prepare for that rework."
+            )
+            num == 2 -> listOf(
+                "you got a 2 try harder and prepare your ass for that rework",
+                "Got a 2 — welcome to the rework waiting room.",
+                "A 2! Dust off the notes and prepare for that rework."
+            )
+            num == 3 -> listOf(
+                "you barely passed this time, study harder for the next",
+                "A 3 — scraped by by the skin of your teeth, study harder next time.",
+                "Barely survived with a 3. Don't push your luck next class!"
+            )
+            num == 4 -> listOf(
+                "got a 4? so what? it still ain't a 5",
+                "A 4 is cool and all, but it's still not a 5.",
+                "4?! Almost there, still ain't a 5 though."
+            )
+            num == 5 -> listOf(
+                "got a 5, but at what cost?",
+                "A 5! Was your sleep schedule worth it?",
+                "Got a 5! Victory achieved, sanity sacrificed."
+            )
+            trimmed.isNotBlank() -> listOf(
+                "Ahhh! you got an absent now the teacher will make you run for a notebook and the college for that fine",
+                "Absent again? Better start running for that notebook and college fine.",
+                "Marked absent! Time to chase the teacher for a notebook and pay the fine.",
+                "Missed class?! The notebook + fine quest has officially begun."
+            )
+            else -> emptyList()
+        }
+        if (pool.isEmpty()) return ""
+        val idx = kotlin.math.abs(seed.hashCode()) % pool.size
+        return pool[idx]
     }
 }

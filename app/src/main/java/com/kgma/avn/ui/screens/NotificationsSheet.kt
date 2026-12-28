@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.ui.AvnViewModel
 import com.kgma.avn.util.AppStrings
+import com.kgma.avn.util.MarkTracker
 import com.kgma.avn.util.Translator
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -206,6 +207,15 @@ fun NotificationsSheet(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
                             )
+
+                            val quip = MarkTracker.quipForMark(notif.newMark, notif.id)
+                            if (quip.isNotBlank()) {
+                                Text(
+                                    text = quip,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
                             val meta = buildList {
                                 if (notif.lessonType.isNotBlank()) add(Translator.tr(notif.lessonType, lang))
