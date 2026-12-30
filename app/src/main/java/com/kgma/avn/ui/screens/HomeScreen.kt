@@ -243,7 +243,12 @@ fun HomeScreen(
                         ) {
                             semScores.forEach { s ->
                                 val isSelected = selectedBar == s
-                                val barColor = if (s.scorePercent >= 85) Color(0xFF16C759) else Color(0xFF4F78F7)
+                                val barColor = when {
+                                    s.scorePercent >= 85.0 -> Color(0xFF16C759) // Green (85-100%)
+                                    s.scorePercent >= 75.0 -> Color(0xFF4F78F7) // Blue (75-85%)
+                                    s.scorePercent >= 60.0 -> Color(0xFFEAB308) // Yellow (60-75%)
+                                    else -> Color(0xFFEF4444) // Red (<60%)
+                                }
                                 val frac = (s.scorePercent.toFloat() / 100f).coerceIn(0.08f, 1f)
                                 val shortLabel = s.discipline.take(8).trim()
 
