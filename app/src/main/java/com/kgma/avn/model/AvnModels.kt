@@ -113,3 +113,12 @@ data class MarkNotification(
     val timestampMillis: Long = System.currentTimeMillis(),
     val isRead: Boolean = false
 )
+
+@Serializable
+data class WidgetMarkItem(
+    val subject: String,
+    val visitDate: String,
+    val otsenka: String,
+    val scoreBall: Double = 0.0,
+    val lessonType: String = ""
+)

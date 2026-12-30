@@ -14,11 +14,14 @@ import com.kgma.avn.data.AuthPreferences
 import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
+import com.kgma.avn.model.WidgetMarkItem
 import com.kgma.avn.service.MarkCheckJobService
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
+import com.kgma.avn.util.LiveTranslator
 import com.kgma.avn.util.MarkTracker
 import com.kgma.avn.util.Translator
+import com.kgma.avn.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -149,6 +152,17 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val isCheckingMarks = MutableStateFlow(false)
     private val _markAlertsEnabled = MutableStateFlow(false)
     val markAlertsEnabled: StateFlow<Boolean> = _markAlertsEnabled.asStateFlow()
+    private val _widgetOpenApp = MutableStateFlow(true)
+    val widgetOpenApp: StateFlow<Boolean> = _widgetOpenApp.asStateFlow()
+    private val _widgetScheduleDays = MutableStateFlow(3)
+    val widgetScheduleDays: StateFlow<Int> = _widgetScheduleDays.asStateFlow()
+    private val _widgetMarkSubjects = MutableStateFlow<List<String>>(emptyList())
+    val widgetMarkSubjects: StateFlow<List<String>> = _widgetMarkSubjects.asStateFlow()
+    private val _liveTranslateEnabled = MutableStateFlow(false)
+    val liveTranslateEnabled: StateFlow<Boolean> = _liveTranslateEnabled.asStateFlow()
+    val liveTranslateDownloading: StateFlow<Boolean> = LiveTranslator.isDownloadingModel
+    val liveTranslateReady: StateFlow<Boolean> = LiveTranslator.isModelReady
+    val translationVersion: StateFlow<Int> = LiveTranslator.version
     private var lastAutoCheckedSemKey: String = ""
 
     init {
@@ -156,6 +170,12 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             _language.value = prefs.getLanguage()
             _themeMode.value = prefs.getThemeMode()
             _markAlertsEnabled.value = prefs.isMarkAlertsEnabled()
+            _widgetOpenApp.value = prefs.isWidgetOpenAppEnabled()
+            _widgetScheduleDays.value = prefs.getWidgetScheduleDays()
+            _widgetMarkSubjects.value = prefs.getWidgetMarkSubjects()
+            val liveEn = prefs.isLiveTranslateEnabled()
+            _liveTranslateEnabled.value = liveEn
+            LiveTranslator.initFromSaved(prefs, liveEn, prefs.getLiveTranslateCache())
             val accounts = prefs.getSavedAccounts()
             savedAccounts.value = accounts
             val activeId = prefs.getActiveAccountId()
@@ -199,6 +219,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         _language.value = lang
         viewModelScope.launch {
             prefs.saveLanguage(lang)
+            WidgetUpdater.refreshAllWidgets(getApplication())
         }
     }
 
@@ -511,6 +532,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 val discs = vmApi.getDisciplines(yr.id, ws.id, gId, option.id)
                 vmDisciplines.value = discs
                 discs.firstOrNull()?.let { selectVmDiscipline(it) }
+                if (discs.isNotEmpty()) refreshMarksWidget()
                 val semKey = "${activeAccountId.value}_${yr.id}_${ws.id}_${option.id}"
                 if (_markAlertsEnabled.value && discs.isNotEmpty() && lastAutoCheckedSemKey != semKey) {
                     lastAutoCheckedSemKey = semKey
@@ -645,7 +667,11 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingSchedule.value = true
             runCatching { kgmaApi.fetchSchedule(groupId) }
-                .onSuccess { kgmaLessons.value = it }
+                .onSuccess {
+                    kgmaLessons.value = it
+                    prefs.saveCachedScheduleLessons(it)
+                    WidgetUpdater.refreshScheduleWidgets(getApplication())
+                }
                 .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
             isLoadingSchedule.value = false
         }
@@ -987,6 +1013,110 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             checkMarkUpdates(silent = true)
         } else {
             MarkCheckJobService.cancel(getApplication())
+        }
+    }
+
+    fun setWidgetOpenApp(enabled: Boolean) {
+        _widgetOpenApp.value = enabled
+        viewModelScope.launch {
+            prefs.setWidgetOpenAppEnabled(enabled)
+            WidgetUpdater.refreshAllWidgets(getApplication())
+        }
+    }
+
+    fun setWidgetScheduleDays(days: Int) {
+        val clamped = days.coerceIn(1, 7)
+        _widgetScheduleDays.value = clamped
+        viewModelScope.launch {
+            prefs.setWidgetScheduleDays(clamped)
+            WidgetUpdater.refreshScheduleWidgets(getApplication())
+        }
+    }
+
+    fun setLiveTranslateEnabled(enabled: Boolean) {
+        _liveTranslateEnabled.value = enabled
+        viewModelScope.launch { prefs.setLiveTranslateEnabled(enabled) }
+        if (enabled) {
+            LiveTranslator.enableAndDownload(prefs) { err ->
+                _statusMessage.value = "Translate model error: $err"
+            }
+        } else {
+            LiveTranslator.disableAndDeleteModel()
+        }
+    }
+
+    fun toggleWidgetMarkSubject(subjectLabel: String) {
+        val current = _widgetMarkSubjects.value.toMutableList()
+        if (subjectLabel in current) {
+            current.remove(subjectLabel)
+        } else {
+            current.add(subjectLabel)
+        }
+        _widgetMarkSubjects.value = current
+        viewModelScope.launch {
+            prefs.saveWidgetMarkSubjects(current)
+            refreshMarksWidget()
+        }
+    }
+
+    fun refreshMarksWidget() {
+        val yr = selYear.value ?: return
+        val ws = selHalfYear.value ?: return
+        val sem = selSemester.value ?: return
+        val discs = vmDisciplines.value
+        val gId = currentGroupId()
+        if (gId == 0 || discs.isEmpty()) {
+            WidgetUpdater.refreshAllWidgets(getApplication())
+            return
+        }
+        val selected = _widgetMarkSubjects.value
+        val targetDiscs = if (selected.isEmpty()) discs else discs.filter { it.label in selected }
+        viewModelScope.launch {
+            val collected = runCatching {
+                coroutineScope {
+                    targetDiscs.map { disc ->
+                        async {
+                            val list = mutableListOf<WidgetMarkItem>()
+                            val types = runCatching {
+                                vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, disc.id)
+                            }.getOrElse { emptyList() }
+                            for (lt in types) {
+                                val teachers = runCatching {
+                                    vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, lt.id)
+                                }.getOrElse { emptyList() }
+                                for (t in teachers) {
+                                    val entries = runCatching {
+                                        vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, t.id)
+                                    }.getOrElse { emptyList() }
+                                    for (e in entries) {
+                                        if (e.otsenka.isNotBlank() || e.scoreBall > 0.0) {
+                                            list += WidgetMarkItem(
+                                                subject = disc.label,
+                                                visitDate = e.visitDate.trim(),
+                                                otsenka = e.otsenka.trim(),
+                                                scoreBall = e.scoreBall,
+                                                lessonType = lt.label
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            list
+                        }
+                    }.awaitAll().flatten()
+                }
+            }.getOrElse { emptyList() }
+            val fmtShort = DateTimeFormatter.ofPattern("dd.MM.yy")
+            val fmtFull = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+            val sorted = collected.sortedByDescending { item ->
+                val s = item.visitDate
+                runCatching { LocalDate.parse(s, fmtShort) }.getOrNull()
+                    ?: runCatching { LocalDate.parse(s, fmtFull) }.getOrNull()
+                    ?: runCatching { LocalDate.parse(s) }.getOrNull()
+                    ?: LocalDate.MIN
+            }.take(25)
+            prefs.saveCachedWidgetMarks(sorted)
+            WidgetUpdater.refreshAllWidgets(getApplication())
         }
     }
 

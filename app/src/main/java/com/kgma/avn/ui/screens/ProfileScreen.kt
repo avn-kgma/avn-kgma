@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,6 +66,14 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val githubRelease by viewModel.githubRelease.collectAsState()
     val isCheckingGithub by viewModel.isCheckingGithub.collectAsState()
     val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
+    val widgetOpenApp by viewModel.widgetOpenApp.collectAsState()
+    val widgetScheduleDays by viewModel.widgetScheduleDays.collectAsState()
+    val widgetMarkSubjects by viewModel.widgetMarkSubjects.collectAsState()
+    val disciplines by viewModel.vmDisciplines.collectAsState()
+    val liveTranslateEnabled by viewModel.liveTranslateEnabled.collectAsState()
+    val liveTranslateDownloading by viewModel.liveTranslateDownloading.collectAsState()
+    val liveTranslateReady by viewModel.liveTranslateReady.collectAsState()
+    var showWidgetSubjects by remember { mutableStateOf(false) }
     val str = AppStrings.of(lang)
     var showLogoutDialog by remember { mutableStateOf(false) }
     val p = data.profile
@@ -88,6 +98,38 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                                 selected = lang == option,
                                 onClick = { viewModel.setLanguage(option) },
                                 label = { Text(option.displayName) }
+                            )
+                        }
+                    }
+                    if (lang == AppLanguage.EN) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Live Google Translate (RU → EN)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (liveTranslateEnabled) {
+                                        "Active • Translates & caches unseen Russian text"
+                                    } else {
+                                        "Translates unseen Russian text via Google Translate"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Gray
+                                )
+                            }
+                            if (liveTranslateDownloading) {
+                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Switch(
+                                checked = liveTranslateEnabled,
+                                onCheckedChange = { viewModel.setLiveTranslateEnabled(it) }
                             )
                         }
                     }
@@ -126,6 +168,82 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                             checked = markAlertsEnabled,
                             onCheckedChange = { viewModel.setMarkAlertsEnabled(it) }
                         )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = if (lang == AppLanguage.RU) "Открывать приложение по виджету" else "Open App on Widget Tap",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (lang == AppLanguage.RU) "Нажатие на виджет открывает приложение" else "Tapping a widget opens the app",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        }
+                        Switch(
+                            checked = widgetOpenApp,
+                            onCheckedChange = { viewModel.setWidgetOpenApp(it) }
+                        )
+                    }
+                    Text(
+                        text = if (lang == AppLanguage.RU) "Дни в виджете расписания" else "Schedule Widget Days",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(1, 2, 3, 5, 7).forEach { days ->
+                            FilterChip(
+                                selected = widgetScheduleDays == days,
+                                onClick = { viewModel.setWidgetScheduleDays(days) },
+                                label = { Text("${days}d") }
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { showWidgetSubjects = !showWidgetSubjects },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            if (lang == AppLanguage.RU) {
+                                "Предметы виджета оценок (${widgetMarkSubjects.size})"
+                            } else {
+                                "Marks Widget Subjects (${widgetMarkSubjects.size})"
+                            }
+                        )
+                    }
+                    if (showWidgetSubjects) {
+                        if (disciplines.isEmpty()) {
+                            Text(
+                                text = if (lang == AppLanguage.RU) "Загрузите журнал, чтобы выбрать предметы." else "Load Journal first to pick subjects.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.Gray
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                disciplines.forEach { d ->
+                                    val checked = d.label in widgetMarkSubjects
+                                    FilterChip(
+                                        selected = checked,
+                                        onClick = { viewModel.toggleWidgetMarkSubject(d.label) },
+                                        label = { Text(Translator.tr(d.label, lang)) }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { viewModel.refreshMarksWidget() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (lang == AppLanguage.RU) "Обновить виджеты" else "Refresh Widgets")
+                        }
                     }
                 }
             }

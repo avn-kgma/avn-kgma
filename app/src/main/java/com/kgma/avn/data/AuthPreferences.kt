@@ -5,11 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.kgma.avn.api.ScheduleLesson
 import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
+import com.kgma.avn.model.WidgetMarkItem
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
 import kotlinx.coroutines.flow.first
@@ -37,6 +40,13 @@ class AuthPreferences(private val context: Context) {
         val ACTIVE_ACCOUNT_ID = stringPreferencesKey("active_account_id")
         val APP_THEME = stringPreferencesKey("app_theme")
         val MARK_ALERTS_ENABLED = booleanPreferencesKey("mark_alerts_enabled")
+        val WIDGET_OPEN_APP = booleanPreferencesKey("widget_open_app")
+        val WIDGET_SCHEDULE_DAYS = intPreferencesKey("widget_schedule_days")
+        val WIDGET_MARK_SUBJECTS = stringPreferencesKey("widget_mark_subjects")
+        val CACHED_SCHEDULE_LESSONS = stringPreferencesKey("cached_schedule_lessons")
+        val CACHED_WIDGET_MARKS = stringPreferencesKey("cached_widget_marks")
+        val LIVE_TRANSLATE_ENABLED = booleanPreferencesKey("live_translate_enabled")
+        val LIVE_TRANSLATE_CACHE = stringPreferencesKey("live_translate_cache")
     }
 
     suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
@@ -239,6 +249,80 @@ class AuthPreferences(private val context: Context) {
     suspend fun setMarkAlertsEnabled(enabled: Boolean) {
         context.avnDataStore.edit { prefs ->
             prefs[Keys.MARK_ALERTS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun isWidgetOpenAppEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.WIDGET_OPEN_APP] ?: true
+    }
+
+    suspend fun setWidgetOpenAppEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_OPEN_APP] = enabled
+        }
+    }
+
+    suspend fun getWidgetScheduleDays(): Int {
+        return (context.avnDataStore.data.first()[Keys.WIDGET_SCHEDULE_DAYS] ?: 3).coerceIn(1, 7)
+    }
+
+    suspend fun setWidgetScheduleDays(days: Int) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_SCHEDULE_DAYS] = days.coerceIn(1, 7)
+        }
+    }
+
+    suspend fun getWidgetMarkSubjects(): List<String> {
+        val raw = context.avnDataStore.data.first()[Keys.WIDGET_MARK_SUBJECTS] ?: return emptyList()
+        return runCatching { json.decodeFromString<List<String>>(raw) }.getOrElse { emptyList() }
+    }
+
+    suspend fun saveWidgetMarkSubjects(subjects: List<String>) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_MARK_SUBJECTS] = json.encodeToString(subjects)
+        }
+    }
+
+    suspend fun getCachedScheduleLessons(): List<ScheduleLesson> {
+        val raw = context.avnDataStore.data.first()[Keys.CACHED_SCHEDULE_LESSONS] ?: return emptyList()
+        return runCatching { json.decodeFromString<List<ScheduleLesson>>(raw) }.getOrElse { emptyList() }
+    }
+
+    suspend fun saveCachedScheduleLessons(lessons: List<ScheduleLesson>) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.CACHED_SCHEDULE_LESSONS] = json.encodeToString(lessons)
+        }
+    }
+
+    suspend fun getCachedWidgetMarks(): List<WidgetMarkItem> {
+        val raw = context.avnDataStore.data.first()[Keys.CACHED_WIDGET_MARKS] ?: return emptyList()
+        return runCatching { json.decodeFromString<List<WidgetMarkItem>>(raw) }.getOrElse { emptyList() }
+    }
+
+    suspend fun saveCachedWidgetMarks(items: List<WidgetMarkItem>) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.CACHED_WIDGET_MARKS] = json.encodeToString(items)
+        }
+    }
+
+    suspend fun isLiveTranslateEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.LIVE_TRANSLATE_ENABLED] ?: false
+    }
+
+    suspend fun setLiveTranslateEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.LIVE_TRANSLATE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun getLiveTranslateCache(): Map<String, String> {
+        val raw = context.avnDataStore.data.first()[Keys.LIVE_TRANSLATE_CACHE] ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrElse { emptyMap() }
+    }
+
+    suspend fun saveLiveTranslateCache(cache: Map<String, String>) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.LIVE_TRANSLATE_CACHE] = json.encodeToString(cache)
         }
     }
 }

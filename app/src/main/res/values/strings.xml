@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">avn-kgma</string>
+    <string name="widget_schedule_desc">Shows your KGMA classes for Today + 2 Days</string>
+    <string name="widget_marks_desc">Shows recent marks from your selected subjects</string>
 </resources>

@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,7 +92,12 @@ class MainActivity : ComponentActivity() {
             }
             AvnKgmaTheme(darkTheme = isDark) {
                 val openNotifications = intent?.getBooleanExtra("open_notifications", false) == true
-                AvnAppRoot(viewModel = vm, openNotificationsOnLaunch = openNotifications)
+                val openTab = intent?.getIntExtra("open_tab", 0)?.coerceIn(0, 3) ?: 0
+                AvnAppRoot(
+                    viewModel = vm,
+                    openNotificationsOnLaunch = openNotifications,
+                    initialTab = openTab
+                )
             }
         }
     }
@@ -123,7 +129,11 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch: Boolean = false) {
+fun AvnAppRoot(
+    viewModel: AvnViewModel = viewModel(),
+    openNotificationsOnLaunch: Boolean = false,
+    initialTab: Int = 0
+) {
     val isRestoring by viewModel.isRestoringSession.collectAsState()
     val isLoggedIn by viewModel.isLoggedIn.collectAsState()
     if (isRestoring) {
@@ -149,10 +159,11 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
     val markNotifications by viewModel.markNotifications.collectAsState()
     val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
     val unreadCount = remember(markNotifications) { markNotifications.count { !it.isRead } }
+    val translationVersion by viewModel.translationVersion.collectAsState()
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
     val context = LocalContext.current
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val pagerState = rememberPagerState(initialPage = initialTab, pageCount = { 4 })
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showProfileSheet by remember { mutableStateOf(false) }
@@ -291,17 +302,19 @@ fun AvnAppRoot(viewModel: AvnViewModel = viewModel(), openNotificationsOnLaunch:
                 .fillMaxSize()
                 .padding(innerPadding)
         ) { page ->
-            when (page) {
-                0 -> HomeScreen(
-                    viewModel = viewModel,
-                    onOpenJournal = { subj, sem ->
-                        viewModel.openJournalForSubject(subj, sem)
-                        scope.launch { pagerState.animateScrollToPage(2) }
-                    }
-                )
-                1 -> ScheduleScreen(viewModel)
-                2 -> JournalScreen(viewModel)
-                3 -> FinanceScreen(viewModel)
+            key(translationVersion) {
+                when (page) {
+                    0 -> HomeScreen(
+                        viewModel = viewModel,
+                        onOpenJournal = { subj, sem ->
+                            viewModel.openJournalForSubject(subj, sem)
+                            scope.launch { pagerState.animateScrollToPage(2) }
+                        }
+                    )
+                    1 -> ScheduleScreen(viewModel)
+                    2 -> JournalScreen(viewModel)
+                    3 -> FinanceScreen(viewModel)
+                }
             }
         }
     }
