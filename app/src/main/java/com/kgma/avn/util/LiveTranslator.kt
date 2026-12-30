@@ -65,9 +65,9 @@ object LiveTranslator {
     }
 
     fun translateIfNeeded(text: String): String {
-        if (!enabled) return text
         if (text.isBlank() || !cyrillicRegex.containsMatchIn(text)) return text
         cache[text]?.let { return it }
+        if (!enabled) return text
 
         if (inFlight.add(text)) {
             scope.launch {
