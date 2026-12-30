@@ -13,8 +13,8 @@ android {
         applicationId = "com.kgma.avn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 134
-        versionName = "1.3.4"
+        versionCode = 136
+        versionName = "1.3.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
