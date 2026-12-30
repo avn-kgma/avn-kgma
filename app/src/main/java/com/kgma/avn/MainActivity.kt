@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -59,6 +61,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -159,6 +162,7 @@ fun AvnAppRoot(
     val activeAccountId by viewModel.activeAccountId.collectAsState()
     val markNotifications by viewModel.markNotifications.collectAsState()
     val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
     val unreadCount = remember(markNotifications) { markNotifications.count { !it.isRead } }
     val translationVersion by viewModel.translationVersion.collectAsState()
     val lang by viewModel.language.collectAsState()
@@ -170,6 +174,18 @@ fun AvnAppRoot(
     var showProfileSheet by remember { mutableStateOf(false) }
     var showNotificationsSheet by remember { mutableStateOf(openNotificationsOnLaunch) }
     var showAccountMenu by remember { mutableStateOf(false) }
+
+    val sheetBlur by animateDpAsState(
+        targetValue = if (blurEnabled && (showProfileSheet || showNotificationsSheet)) 5.dp else 0.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "sheet_blur"
+    )
+    val pageOffset = kotlin.math.abs(pagerState.currentPageOffsetFraction).coerceIn(0f, 0.5f)
+    val pagerBlur by animateDpAsState(
+        targetValue = if (blurEnabled && pagerState.isScrollInProgress && pageOffset > 0.02f) (pageOffset * 14f).dp else 0.dp,
+        animationSpec = tween(durationMillis = 120),
+        label = "pager_blur"
+    )
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -195,6 +211,7 @@ fun AvnAppRoot(
     }
 
     Scaffold(
+        modifier = if (sheetBlur > 0.dp) Modifier.blur(sheetBlur) else Modifier,
         topBar = {
             TopAppBar(
                 title = {
@@ -302,6 +319,7 @@ fun AvnAppRoot(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .then(if (pagerBlur > 0.dp) Modifier.blur(pagerBlur) else Modifier)
         ) { page ->
             key(translationVersion) {
                 when (page) {
