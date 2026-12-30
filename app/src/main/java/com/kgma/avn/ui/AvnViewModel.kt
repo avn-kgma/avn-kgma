@@ -143,6 +143,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val materialYouEnabled: StateFlow<Boolean> = _materialYouEnabled.asStateFlow()
     private val _widgetMaterialYou = MutableStateFlow(false)
     val widgetMaterialYou: StateFlow<Boolean> = _widgetMaterialYou.asStateFlow()
+    private val _blurEnabled = MutableStateFlow(true)
+    val blurEnabled: StateFlow<Boolean> = _blurEnabled.asStateFlow()
 
     val savedAccounts = MutableStateFlow<List<SavedAccount>>(emptyList())
     val activeAccountId = MutableStateFlow("")
@@ -175,6 +177,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             _themeMode.value = prefs.getThemeMode()
             _materialYouEnabled.value = prefs.isMaterialYouEnabled()
             _widgetMaterialYou.value = prefs.isWidgetMaterialYouEnabled()
+            _blurEnabled.value = prefs.isBlurEnabled()
             _markAlertsEnabled.value = prefs.isMarkAlertsEnabled()
             _widgetOpenApp.value = prefs.isWidgetOpenAppEnabled()
             _widgetScheduleDays.value = prefs.getWidgetScheduleDays()
@@ -248,6 +251,13 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             prefs.setWidgetMaterialYouEnabled(enabled)
             WidgetUpdater.refreshAllWidgets(getApplication())
+        }
+    }
+
+    fun setBlurEnabled(enabled: Boolean) {
+        _blurEnabled.value = enabled
+        viewModelScope.launch {
+            prefs.setBlurEnabled(enabled)
         }
     }
 

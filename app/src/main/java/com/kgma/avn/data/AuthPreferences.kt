@@ -49,6 +49,7 @@ class AuthPreferences(private val context: Context) {
         val LIVE_TRANSLATE_CACHE = stringPreferencesKey("live_translate_cache")
         val MATERIAL_YOU_ENABLED = booleanPreferencesKey("material_you_enabled")
         val WIDGET_MATERIAL_YOU = booleanPreferencesKey("widget_material_you")
+        val BLUR_ENABLED = booleanPreferencesKey("blur_enabled")
     }
 
     suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
@@ -345,6 +346,16 @@ class AuthPreferences(private val context: Context) {
     suspend fun setWidgetMaterialYouEnabled(enabled: Boolean) {
         context.avnDataStore.edit { prefs ->
             prefs[Keys.WIDGET_MATERIAL_YOU] = enabled
+        }
+    }
+
+    suspend fun isBlurEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.BLUR_ENABLED] ?: true
+    }
+
+    suspend fun setBlurEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.BLUR_ENABLED] = enabled
         }
     }
 }

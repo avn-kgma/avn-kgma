@@ -67,6 +67,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val themeMode by viewModel.themeMode.collectAsState()
     val materialYouEnabled by viewModel.materialYouEnabled.collectAsState()
     val widgetMaterialYou by viewModel.widgetMaterialYou.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
     val accounts by viewModel.savedAccounts.collectAsState()
     val activeId by viewModel.activeAccountId.collectAsState()
     val githubRelease by viewModel.githubRelease.collectAsState()
@@ -155,6 +156,12 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                             subtitle = if (lang == AppLanguage.RU) "Использовать цвета обоев (Android 12+)" else "Follow system wallpaper colors (Android 12+)",
                             checked = materialYouEnabled,
                             onCheckedChange = { viewModel.setMaterialYouEnabled(it) }
+                        )
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Размытие при переходах" else "Blur Animations",
+                            subtitle = if (lang == AppLanguage.RU) "Плавное размытие фона и вкладок (Android 12+)" else "Smooth blur on sheets & tab transitions (Android 12+)",
+                            checked = blurEnabled,
+                            onCheckedChange = { viewModel.setBlurEnabled(it) }
                         )
                     }
 
