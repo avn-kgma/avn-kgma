@@ -1,6 +1,9 @@
 package com.kgma.avn.ui
 
 import android.app.Application
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kgma.avn.api.AvnApiClient
@@ -15,6 +18,7 @@ import com.kgma.avn.model.AvnDashboardData
 import com.kgma.avn.model.MarkNotification
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.model.WidgetMarkItem
+import com.kgma.avn.service.ClassReminderReceiver
 import com.kgma.avn.service.MarkCheckJobService
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppThemeMode
@@ -145,6 +149,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
     val widgetMaterialYou: StateFlow<Boolean> = _widgetMaterialYou.asStateFlow()
     private val _blurEnabled = MutableStateFlow(true)
     val blurEnabled: StateFlow<Boolean> = _blurEnabled.asStateFlow()
+    private val _nextClassAlertsEnabled = MutableStateFlow(false)
+    val nextClassAlertsEnabled: StateFlow<Boolean> = _nextClassAlertsEnabled.asStateFlow()
 
     val savedAccounts = MutableStateFlow<List<SavedAccount>>(emptyList())
     val activeAccountId = MutableStateFlow("")
@@ -173,12 +179,20 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            _language.value = prefs.getLanguage()
+            var initLang = prefs.getLanguage()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val lm = getApplication<Application>().getSystemService(LocaleManager::class.java)
+                val sysTag = lm?.applicationLocales?.get(0)?.language
+                if (sysTag == "ru") initLang = AppLanguage.RU
+                else if (sysTag == "en") initLang = AppLanguage.EN
+            }
+            _language.value = initLang
             _themeMode.value = prefs.getThemeMode()
             _materialYouEnabled.value = prefs.isMaterialYouEnabled()
             _widgetMaterialYou.value = prefs.isWidgetMaterialYouEnabled()
             _blurEnabled.value = prefs.isBlurEnabled()
             _markAlertsEnabled.value = prefs.isMarkAlertsEnabled()
+            _nextClassAlertsEnabled.value = prefs.isNextClassAlertsEnabled()
             _widgetOpenApp.value = prefs.isWidgetOpenAppEnabled()
             _widgetScheduleDays.value = prefs.getWidgetScheduleDays()
             _widgetMarkSubjects.value = prefs.getWidgetMarkSubjects()
@@ -226,9 +240,16 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(lang: AppLanguage) {
         _language.value = lang
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val lm = getApplication<Application>().getSystemService(LocaleManager::class.java)
+            lm?.applicationLocales = LocaleList.forLanguageTags(lang.code)
+        }
         viewModelScope.launch {
             prefs.saveLanguage(lang)
             WidgetUpdater.refreshAllWidgets(getApplication())
+            if (_nextClassAlertsEnabled.value) {
+                ClassReminderReceiver.scheduleNext(getApplication(), kgmaLessons.value, lang)
+            }
         }
     }
 
@@ -258,6 +279,19 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         _blurEnabled.value = enabled
         viewModelScope.launch {
             prefs.setBlurEnabled(enabled)
+        }
+    }
+
+    fun setNextClassAlertsEnabled(enabled: Boolean) {
+        _nextClassAlertsEnabled.value = enabled
+        viewModelScope.launch {
+            prefs.setNextClassAlertsEnabled(enabled)
+            val lessons = kgmaLessons.value.ifEmpty { prefs.getCachedScheduleLessons() }
+            if (enabled) {
+                ClassReminderReceiver.scheduleNext(getApplication(), lessons, _language.value)
+            } else {
+                ClassReminderReceiver.cancel(getApplication())
+            }
         }
     }
 
@@ -702,6 +736,9 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                     kgmaLessons.value = it
                     prefs.saveCachedScheduleLessons(it)
                     WidgetUpdater.refreshScheduleWidgets(getApplication())
+                    if (_nextClassAlertsEnabled.value) {
+                        ClassReminderReceiver.scheduleNext(getApplication(), it, _language.value)
+                    }
                 }
                 .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
             isLoadingSchedule.value = false

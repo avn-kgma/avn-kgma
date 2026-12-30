@@ -73,6 +73,7 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val githubRelease by viewModel.githubRelease.collectAsState()
     val isCheckingGithub by viewModel.isCheckingGithub.collectAsState()
     val markAlertsEnabled by viewModel.markAlertsEnabled.collectAsState()
+    val nextClassAlertsEnabled by viewModel.nextClassAlertsEnabled.collectAsState()
     val widgetOpenApp by viewModel.widgetOpenApp.collectAsState()
     val widgetScheduleDays by viewModel.widgetScheduleDays.collectAsState()
     val widgetMarkSubjects by viewModel.widgetMarkSubjects.collectAsState()
@@ -167,13 +168,15 @@ fun ProfileScreen(viewModel: AvnViewModel) {
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
+                    val alertsSummary = when {
+                        markAlertsEnabled && nextClassAlertsEnabled -> if (lang == AppLanguage.RU) "Оценки + Пары" else "Marks + Classes"
+                        markAlertsEnabled -> if (lang == AppLanguage.RU) "Оценки" else "Marks"
+                        nextClassAlertsEnabled -> if (lang == AppLanguage.RU) "Пары" else "Classes"
+                        else -> if (lang == AppLanguage.RU) "Выкл" else "Off"
+                    }
                     SettingsDropdownSection(
                         title = if (lang == AppLanguage.RU) "Уведомления" else "Notifications",
-                        summary = if (markAlertsEnabled) {
-                            if (lang == AppLanguage.RU) "Вкл" else "On"
-                        } else {
-                            if (lang == AppLanguage.RU) "Выкл" else "Off"
-                        },
+                        summary = alertsSummary,
                         expanded = expandAlerts,
                         onToggle = { expandAlerts = !expandAlerts }
                     ) {
@@ -182,6 +185,12 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                             subtitle = if (lang == AppLanguage.RU) "Отслеживать новые оценки и отработки" else "Track new marks & rework updates",
                             checked = markAlertsEnabled,
                             onCheckedChange = { viewModel.setMarkAlertsEnabled(it) }
+                        )
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Напоминания о парах" else "Next Class Reminders",
+                            subtitle = if (lang == AppLanguage.RU) "Уведомлять за 15 мин до начала пары" else "Notify 15 min before next scheduled class",
+                            checked = nextClassAlertsEnabled,
+                            onCheckedChange = { viewModel.setNextClassAlertsEnabled(it) }
                         )
                     }
 
@@ -270,6 +279,9 @@ fun ProfileScreen(viewModel: AvnViewModel) {
         }
 
         item("profile_card") {
+            val genderTr = remember(p.gender, lang) { Translator.tr(p.gender, lang) }
+            val citizenTr = remember(p.citizenship, lang) { Translator.tr(p.citizenship, lang) }
+            val nationTr = remember(p.nationality, lang) { Translator.tr(p.nationality, lang) }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -283,9 +295,9 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                         ProfileRow("Course & Group", "Course ${currentGroup.rate} • Group ${currentGroup.nameGroup}")
                     }
                     ProfileRow("Birth Date", p.birthDate)
-                    ProfileRow("Gender", Translator.tr(p.gender, lang))
-                    ProfileRow("Citizenship", Translator.tr(p.citizenship, lang))
-                    ProfileRow("Nationality", Translator.tr(p.nationality, lang))
+                    ProfileRow("Gender", genderTr)
+                    ProfileRow("Citizenship", citizenTr)
+                    ProfileRow("Nationality", nationTr)
                     ProfileRow("Email", p.email)
                     if (p.phone.isNotBlank()) ProfileRow("Phone", p.phone)
                 }

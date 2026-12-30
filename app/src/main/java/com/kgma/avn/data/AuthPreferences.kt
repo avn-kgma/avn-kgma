@@ -1,6 +1,8 @@
 package com.kgma.avn.data
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -50,6 +52,7 @@ class AuthPreferences(private val context: Context) {
         val MATERIAL_YOU_ENABLED = booleanPreferencesKey("material_you_enabled")
         val WIDGET_MATERIAL_YOU = booleanPreferencesKey("widget_material_you")
         val BLUR_ENABLED = booleanPreferencesKey("blur_enabled")
+        val NEXT_CLASS_ALERTS_ENABLED = booleanPreferencesKey("next_class_alerts_enabled")
     }
 
     suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
@@ -350,12 +353,36 @@ class AuthPreferences(private val context: Context) {
     }
 
     suspend fun isBlurEnabled(): Boolean {
-        return context.avnDataStore.data.first()[Keys.BLUR_ENABLED] ?: true
+        val saved = context.avnDataStore.data.first()[Keys.BLUR_ENABLED]
+        if (saved != null) return saved
+        return !isLowEndDevice()
+    }
+
+    private fun isLowEndDevice(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am?.isLowRamDevice == true) return true
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val fourGb = 4L * 1024L * 1024L * 1024L
+        if (memInfo.totalMem in 1L..fourGb) return true
+        if (Runtime.getRuntime().availableProcessors() <= 4) return true
+        return false
     }
 
     suspend fun setBlurEnabled(enabled: Boolean) {
         context.avnDataStore.edit { prefs ->
             prefs[Keys.BLUR_ENABLED] = enabled
+        }
+    }
+
+    suspend fun isNextClassAlertsEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.NEXT_CLASS_ALERTS_ENABLED] ?: false
+    }
+
+    suspend fun setNextClassAlertsEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.NEXT_CLASS_ALERTS_ENABLED] = enabled
         }
     }
 }
