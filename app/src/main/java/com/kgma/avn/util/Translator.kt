@@ -449,7 +449,7 @@ object Translator {
         val trimmed = raw.trim()
         if (trimmed.isBlank()) return ""
         if (lang == AppLanguage.RU) return trimmed
-        return translate(trimmed)
+        return LiveTranslator.translateIfNeeded(translate(trimmed))
     }
 
     fun translate(raw: String): String {
