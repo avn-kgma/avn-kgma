@@ -1,6 +1,9 @@
 package com.kgma.avn.ui.screens
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,12 +47,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.ui.AvnViewModel
+import kotlinx.coroutines.CancellationException
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -68,13 +75,29 @@ fun LoginScreen(viewModel: AvnViewModel) {
     var showPassword by remember { mutableStateOf(false) }
     var accountToRemove by remember { mutableStateOf<SavedAccount?>(null) }
 
-    BackHandler(enabled = canCancel || savedAccounts.isNotEmpty()) {
-        viewModel.cancelAddAccount()
+    val backProgress = remember { Animatable(0f) }
+
+    PredictiveBackHandler(enabled = canCancel || savedAccounts.isNotEmpty()) { progress ->
+        try {
+            progress.collect { event ->
+                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            viewModel.cancelAddAccount()
+        } catch (_: CancellationException) {
+            backProgress.animateTo(0f, spring(stiffness = Spring.StiffnessMediumLow))
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                val p = backProgress.value
+                val s = 1f - (p * 0.06f)
+                scaleX = s
+                scaleY = s
+                translationX = p * 90f
+            }
             .background(MaterialTheme.colorScheme.background)
             .padding(24.dp),
         contentAlignment = Alignment.Center
@@ -218,6 +241,27 @@ fun LoginScreen(viewModel: AvnViewModel) {
                     }
                 }
             }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "“From darkness into light”",
+                style = MaterialTheme.typography.labelMedium,
+                fontStyle = FontStyle.Italic,
+                color = Color.White.copy(alpha = 0.9f),
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Qur'an — Surah Al-Baqarah 2:257 & Surah Ibrahim 14:1",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center
+            )
         }
     }
 

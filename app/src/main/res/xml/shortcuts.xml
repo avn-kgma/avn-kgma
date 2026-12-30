@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_schedule"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_today"
+        android:shortcutShortLabel="@string/shortcut_schedule"
+        android:shortcutLongLabel="@string/shortcut_schedule">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kgma.avn"
+            android:targetClass="com.kgma.avn.MainActivity">
+            <extra android:name="open_tab" android:value="1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_journal"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_agenda"
+        android:shortcutShortLabel="@string/shortcut_journal"
+        android:shortcutLongLabel="@string/shortcut_journal">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kgma.avn"
+            android:targetClass="com.kgma.avn.MainActivity">
+            <extra android:name="open_tab" android:value="2" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_updates"
+        android:enabled="true"
+        android:icon="@android:drawable/ic_popup_reminder"
+        android:shortcutShortLabel="@string/shortcut_updates"
+        android:shortcutLongLabel="@string/shortcut_updates">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.kgma.avn"
+            android:targetClass="com.kgma.avn.MainActivity">
+            <extra android:name="open_notifications" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>
