@@ -23,6 +23,7 @@ private class MarksFactory(private val context: Context) : RemoteViewsService.Re
     private var items: List<WidgetMarkItem> = emptyList()
     private var lang: AppLanguage = AppLanguage.EN
     private var openApp: Boolean = true
+    private var materialYou: Boolean = false
 
     override fun onCreate() {}
 
@@ -36,6 +37,7 @@ private class MarksFactory(private val context: Context) : RemoteViewsService.Re
             )
         }
         openApp = runBlocking { prefs.isWidgetOpenAppEnabled() }
+        materialYou = runBlocking { prefs.isWidgetMaterialYouEnabled() }
         lang = l
         items = if (selected.isEmpty()) {
             cached
@@ -53,6 +55,10 @@ private class MarksFactory(private val context: Context) : RemoteViewsService.Re
     override fun getViewAt(position: Int): RemoteViews {
         val m = items[position]
         val views = RemoteViews(context.packageName, R.layout.widget_marks_item)
+        val colors = WidgetUpdater.resolveColors(context, materialYou)
+        WidgetUpdater.applyBgTint(views, R.id.widget_marks_item_root, colors.itemBgTint)
+        views.setTextColor(R.id.widget_mark_subject, colors.primaryTextColor)
+        views.setTextColor(R.id.widget_mark_meta, colors.metaColor)
         views.setTextViewText(R.id.widget_mark_subject, Translator.tr(m.subject, lang))
 
         val meta = buildList {

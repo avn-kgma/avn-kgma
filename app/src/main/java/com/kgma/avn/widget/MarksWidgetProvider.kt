@@ -33,11 +33,15 @@ class MarksWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val prefs = AuthPreferences(context)
-        val (openApp, lang) = runBlocking {
-            prefs.isWidgetOpenAppEnabled() to prefs.getLanguage()
+        val (openApp, lang, materialYou) = runBlocking {
+            Triple(
+                prefs.isWidgetOpenAppEnabled(),
+                prefs.getLanguage(),
+                prefs.isWidgetMaterialYouEnabled()
+            )
         }
         for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId, openApp, lang)
+            updateWidget(context, appWidgetManager, appWidgetId, openApp, lang, materialYou)
         }
     }
 
@@ -146,9 +150,16 @@ class MarksWidgetProvider : AppWidgetProvider() {
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
             openApp: Boolean,
-            lang: AppLanguage
+            lang: AppLanguage,
+            materialYou: Boolean = false
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_marks)
+            val colors = WidgetUpdater.resolveColors(context, materialYou)
+            WidgetUpdater.applyBgTint(views, R.id.widget_marks_root, colors.bgTint)
+            WidgetUpdater.applyBgTint(views, R.id.widget_marks_refresh, colors.itemBgTint)
+            views.setTextColor(R.id.widget_marks_title, colors.titleColor)
+            views.setTextColor(R.id.widget_marks_refresh, colors.accentColor)
+            views.setTextColor(R.id.widget_marks_empty, colors.metaColor)
             views.setTextViewText(
                 R.id.widget_marks_title,
                 if (lang == AppLanguage.RU) "Последние оценки" else "Recent Marks"

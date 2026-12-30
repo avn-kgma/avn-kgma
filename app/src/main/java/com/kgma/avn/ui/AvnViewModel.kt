@@ -139,6 +139,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _themeMode = MutableStateFlow(AppThemeMode.SYSTEM)
     val themeMode: StateFlow<AppThemeMode> = _themeMode.asStateFlow()
+    private val _materialYouEnabled = MutableStateFlow(false)
+    val materialYouEnabled: StateFlow<Boolean> = _materialYouEnabled.asStateFlow()
+    private val _widgetMaterialYou = MutableStateFlow(false)
+    val widgetMaterialYou: StateFlow<Boolean> = _widgetMaterialYou.asStateFlow()
 
     val savedAccounts = MutableStateFlow<List<SavedAccount>>(emptyList())
     val activeAccountId = MutableStateFlow("")
@@ -169,6 +173,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _language.value = prefs.getLanguage()
             _themeMode.value = prefs.getThemeMode()
+            _materialYouEnabled.value = prefs.isMaterialYouEnabled()
+            _widgetMaterialYou.value = prefs.isWidgetMaterialYouEnabled()
             _markAlertsEnabled.value = prefs.isMarkAlertsEnabled()
             _widgetOpenApp.value = prefs.isWidgetOpenAppEnabled()
             _widgetScheduleDays.value = prefs.getWidgetScheduleDays()
@@ -227,6 +233,21 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         _themeMode.value = mode
         viewModelScope.launch {
             prefs.saveThemeMode(mode)
+        }
+    }
+
+    fun setMaterialYouEnabled(enabled: Boolean) {
+        _materialYouEnabled.value = enabled
+        viewModelScope.launch {
+            prefs.setMaterialYouEnabled(enabled)
+        }
+    }
+
+    fun setWidgetMaterialYou(enabled: Boolean) {
+        _widgetMaterialYou.value = enabled
+        viewModelScope.launch {
+            prefs.setWidgetMaterialYouEnabled(enabled)
+            WidgetUpdater.refreshAllWidgets(getApplication())
         }
     }
 

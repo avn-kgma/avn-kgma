@@ -25,6 +25,7 @@ private class ScheduleFactory(private val context: Context) : RemoteViewsService
     private var items: List<ScheduleLesson> = emptyList()
     private var lang: AppLanguage = AppLanguage.EN
     private var openApp: Boolean = true
+    private var materialYou: Boolean = false
     private val dateFmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH)
 
     override fun onCreate() {}
@@ -39,6 +40,7 @@ private class ScheduleFactory(private val context: Context) : RemoteViewsService
             )
         }
         openApp = runBlocking { prefs.isWidgetOpenAppEnabled() }
+        materialYou = runBlocking { prefs.isWidgetMaterialYouEnabled() }
         lang = l
         val today = LocalDate.now()
         val allowed = (0 until days).map { today.plusDays(it.toLong()).toString() }.toSet()
@@ -54,6 +56,11 @@ private class ScheduleFactory(private val context: Context) : RemoteViewsService
     override fun getViewAt(position: Int): RemoteViews {
         val lesson = items[position]
         val views = RemoteViews(context.packageName, R.layout.widget_schedule_item)
+        val colors = WidgetUpdater.resolveColors(context, materialYou)
+        WidgetUpdater.applyBgTint(views, R.id.widget_schedule_item_root, colors.itemBgTint)
+        views.setTextColor(R.id.widget_item_time, colors.accentColor)
+        views.setTextColor(R.id.widget_item_subject, colors.primaryTextColor)
+        views.setTextColor(R.id.widget_item_meta, colors.metaColor)
         views.setTextViewText(R.id.widget_item_time, lesson.timeRange.replace("-", "\n"))
         views.setTextViewText(R.id.widget_item_subject, Translator.tr(lesson.title, lang))
 

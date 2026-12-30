@@ -2,6 +2,8 @@ package com.kgma.avn.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +21,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
@@ -61,6 +65,8 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val isLoading by viewModel.isLoading.collectAsState()
     val lang by viewModel.language.collectAsState()
     val themeMode by viewModel.themeMode.collectAsState()
+    val materialYouEnabled by viewModel.materialYouEnabled.collectAsState()
+    val widgetMaterialYou by viewModel.widgetMaterialYou.collectAsState()
     val accounts by viewModel.savedAccounts.collectAsState()
     val activeId by viewModel.activeAccountId.collectAsState()
     val githubRelease by viewModel.githubRelease.collectAsState()
@@ -74,6 +80,10 @@ fun ProfileScreen(viewModel: AvnViewModel) {
     val liveTranslateDownloading by viewModel.liveTranslateDownloading.collectAsState()
     val liveTranslateReady by viewModel.liveTranslateReady.collectAsState()
     var showWidgetSubjects by remember { mutableStateOf(false) }
+    var expandLang by remember { mutableStateOf(false) }
+    var expandTheme by remember { mutableStateOf(false) }
+    var expandWidgets by remember { mutableStateOf(false) }
+    var expandAlerts by remember { mutableStateOf(false) }
     val str = AppStrings.of(lang)
     var showLogoutDialog by remember { mutableStateOf(false) }
     val p = data.profile
@@ -91,158 +101,161 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(str.languageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AppLanguage.entries.forEach { option ->
-                            FilterChip(
-                                selected = lang == option,
-                                onClick = { viewModel.setLanguage(option) },
-                                label = { Text(option.displayName) }
-                            )
+                    SettingsDropdownSection(
+                        title = str.languageLabel,
+                        summary = lang.displayName + if (lang == AppLanguage.EN && liveTranslateEnabled) " • Live Translate" else "",
+                        expanded = expandLang,
+                        onToggle = { expandLang = !expandLang }
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AppLanguage.entries.forEach { option ->
+                                FilterChip(
+                                    selected = lang == option,
+                                    onClick = { viewModel.setLanguage(option) },
+                                    label = { Text(option.displayName) }
+                                )
+                            }
                         }
-                    }
-                    if (lang == AppLanguage.EN) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Live Google Translate (RU → EN)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (liveTranslateEnabled) {
-                                        "Active • Translates & caches unseen Russian text"
-                                    } else {
-                                        "Translates unseen Russian text via Google Translate"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.Gray
-                                )
-                            }
-                            if (liveTranslateDownloading) {
-                                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Switch(
+                        if (lang == AppLanguage.EN) {
+                            SettingsToggleRow(
+                                title = "Live Google Translate (RU → EN)",
+                                subtitle = if (liveTranslateEnabled) {
+                                    "Active • Translates & caches unseen Russian text"
+                                } else {
+                                    "Translates unseen Russian text via Google Translate"
+                                },
                                 checked = liveTranslateEnabled,
+                                isLoading = liveTranslateDownloading,
                                 onCheckedChange = { viewModel.setLiveTranslateEnabled(it) }
                             )
                         }
                     }
-                    Text(
-                        text = if (lang == AppLanguage.RU) "Тема" else "Theme",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = themeMode == mode,
-                                onClick = { viewModel.setThemeMode(mode) },
-                                label = { Text(if (lang == AppLanguage.RU) mode.ruLabel else mode.enLabel) }
-                            )
-                        }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    val themeLabel = if (lang == AppLanguage.RU) themeMode.ruLabel else themeMode.enLabel
+                    val paletteLabel = if (materialYouEnabled) "Material You" else if (lang == AppLanguage.RU) "Фиолетовая" else "Purple"
+                    SettingsDropdownSection(
+                        title = if (lang == AppLanguage.RU) "Тема" else "Theme",
+                        summary = "$themeLabel • $paletteLabel",
+                        expanded = expandTheme,
+                        onToggle = { expandTheme = !expandTheme }
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = if (lang == AppLanguage.RU) "Уведомления об оценках" else "Mark & Rework Alerts",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (lang == AppLanguage.RU) "Отслеживать новые оценки и отработки" else "Track new marks & rework updates",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppThemeMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(if (lang == AppLanguage.RU) mode.ruLabel else mode.enLabel) }
+                                )
+                            }
                         }
-                        Switch(
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Тема Material You" else "Material You Theme",
+                            subtitle = if (lang == AppLanguage.RU) "Использовать цвета обоев (Android 12+)" else "Follow system wallpaper colors (Android 12+)",
+                            checked = materialYouEnabled,
+                            onCheckedChange = { viewModel.setMaterialYouEnabled(it) }
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    SettingsDropdownSection(
+                        title = if (lang == AppLanguage.RU) "Уведомления" else "Notifications",
+                        summary = if (markAlertsEnabled) {
+                            if (lang == AppLanguage.RU) "Вкл" else "On"
+                        } else {
+                            if (lang == AppLanguage.RU) "Выкл" else "Off"
+                        },
+                        expanded = expandAlerts,
+                        onToggle = { expandAlerts = !expandAlerts }
+                    ) {
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Уведомления об оценках" else "Mark & Rework Alerts",
+                            subtitle = if (lang == AppLanguage.RU) "Отслеживать новые оценки и отработки" else "Track new marks & rework updates",
                             checked = markAlertsEnabled,
                             onCheckedChange = { viewModel.setMarkAlertsEnabled(it) }
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    val widgetSummary = buildString {
+                        append("${widgetScheduleDays}d")
+                        if (widgetMaterialYou) append(" • Material You")
+                        append(if (widgetOpenApp) " • Tap: App" else " • Tap: Off")
+                    }
+                    SettingsDropdownSection(
+                        title = if (lang == AppLanguage.RU) "Виджеты" else "Widgets",
+                        summary = widgetSummary,
+                        expanded = expandWidgets,
+                        onToggle = { expandWidgets = !expandWidgets }
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = if (lang == AppLanguage.RU) "Открывать приложение по виджету" else "Open App on Widget Tap",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = if (lang == AppLanguage.RU) "Нажатие на виджет открывает приложение" else "Tapping a widget opens the app",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
-                            )
-                        }
-                        Switch(
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Открывать приложение по виджету" else "Open App on Widget Tap",
+                            subtitle = if (lang == AppLanguage.RU) "Нажатие на виджет открывает приложение" else "Tapping a widget opens the app",
                             checked = widgetOpenApp,
                             onCheckedChange = { viewModel.setWidgetOpenApp(it) }
                         )
-                    }
-                    Text(
-                        text = if (lang == AppLanguage.RU) "Дни в виджете расписания" else "Schedule Widget Days",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 2, 3, 5, 7).forEach { days ->
-                            FilterChip(
-                                selected = widgetScheduleDays == days,
-                                onClick = { viewModel.setWidgetScheduleDays(days) },
-                                label = { Text("${days}d") }
-                            )
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = { showWidgetSubjects = !showWidgetSubjects },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            if (lang == AppLanguage.RU) {
-                                "Предметы виджета оценок (${widgetMarkSubjects.size})"
-                            } else {
-                                "Marks Widget Subjects (${widgetMarkSubjects.size})"
-                            }
+                        SettingsToggleRow(
+                            title = if (lang == AppLanguage.RU) "Виджеты Material You" else "Material You Widgets",
+                            subtitle = if (lang == AppLanguage.RU) "Применять цвета обоев только к виджетам" else "Apply Material You colors to widgets (Android 12+)",
+                            checked = widgetMaterialYou,
+                            onCheckedChange = { viewModel.setWidgetMaterialYou(it) }
                         )
-                    }
-                    if (showWidgetSubjects) {
-                        if (disciplines.isEmpty()) {
-                            Text(
-                                text = if (lang == AppLanguage.RU) "Загрузите журнал, чтобы выбрать предметы." else "Load Journal first to pick subjects.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.Gray
-                            )
-                        } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                disciplines.forEach { d ->
-                                    val checked = d.label in widgetMarkSubjects
-                                    FilterChip(
-                                        selected = checked,
-                                        onClick = { viewModel.toggleWidgetMarkSubject(d.label) },
-                                        label = { Text(Translator.tr(d.label, lang)) }
-                                    )
-                                }
+                        Text(
+                            text = if (lang == AppLanguage.RU) "Дни в виджете расписания" else "Schedule Widget Days",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 2, 3, 5, 7).forEach { days ->
+                                FilterChip(
+                                    selected = widgetScheduleDays == days,
+                                    onClick = { viewModel.setWidgetScheduleDays(days) },
+                                    label = { Text("${days}d") }
+                                )
                             }
                         }
                         OutlinedButton(
-                            onClick = { viewModel.refreshMarksWidget() },
+                            onClick = { showWidgetSubjects = !showWidgetSubjects },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (lang == AppLanguage.RU) "Обновить виджеты" else "Refresh Widgets")
+                            Text(
+                                if (lang == AppLanguage.RU) {
+                                    "Предметы виджета оценок (${widgetMarkSubjects.size})"
+                                } else {
+                                    "Marks Widget Subjects (${widgetMarkSubjects.size})"
+                                }
+                            )
+                        }
+                        if (showWidgetSubjects) {
+                            if (disciplines.isEmpty()) {
+                                Text(
+                                    text = if (lang == AppLanguage.RU) "Загрузите журнал, чтобы выбрать предметы." else "Load Journal first to pick subjects.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.Gray
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    disciplines.forEach { d ->
+                                        val checked = d.label in widgetMarkSubjects
+                                        FilterChip(
+                                            selected = checked,
+                                            onClick = { viewModel.toggleWidgetMarkSubject(d.label) },
+                                            label = { Text(Translator.tr(d.label, lang)) }
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { viewModel.refreshMarksWidget() },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (lang == AppLanguage.RU) "Обновить виджеты" else "Refresh Widgets")
+                            }
                         }
                     }
                 }
@@ -350,6 +363,71 @@ fun ProfileScreen(viewModel: AvnViewModel) {
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SettingsDropdownSection(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (summary.isNotBlank()) {
+                    Text(summary, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = Color.Gray
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    isLoading: Boolean = false,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        }
+        if (isLoading) {
+            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 

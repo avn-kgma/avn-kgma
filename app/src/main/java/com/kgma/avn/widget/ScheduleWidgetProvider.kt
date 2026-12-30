@@ -26,15 +26,23 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         val prefs = AuthPreferences(context)
-        val (openApp, lang, days) = runBlocking {
-            Triple(
-                prefs.isWidgetOpenAppEnabled(),
-                prefs.getLanguage(),
-                prefs.getWidgetScheduleDays()
-            )
+        val (openApp, lang, days, materialYou) = runBlocking {
+            val a = prefs.isWidgetOpenAppEnabled()
+            val b = prefs.getLanguage()
+            val c = prefs.getWidgetScheduleDays()
+            val d = prefs.isWidgetMaterialYouEnabled()
+            listOf(a, b, c, d)
         }
         for (appWidgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, appWidgetId, openApp, lang, days)
+            updateWidget(
+                context,
+                appWidgetManager,
+                appWidgetId,
+                openApp as Boolean,
+                lang as AppLanguage,
+                days as Int,
+                materialYou as Boolean
+            )
         }
     }
 
@@ -70,9 +78,16 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
             openApp: Boolean,
             lang: AppLanguage,
-            days: Int = 3
+            days: Int = 3,
+            materialYou: Boolean = false
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_schedule)
+            val colors = WidgetUpdater.resolveColors(context, materialYou)
+            WidgetUpdater.applyBgTint(views, R.id.widget_schedule_root, colors.bgTint)
+            WidgetUpdater.applyBgTint(views, R.id.widget_schedule_refresh, colors.itemBgTint)
+            views.setTextColor(R.id.widget_schedule_title, colors.titleColor)
+            views.setTextColor(R.id.widget_schedule_refresh, colors.accentColor)
+            views.setTextColor(R.id.widget_schedule_empty, colors.metaColor)
             val titleText = if (lang == AppLanguage.RU) {
                 if (days <= 1) "Расписание (Сегодня)" else "Расписание (Сегодня + ${days - 1} дн.)"
             } else {

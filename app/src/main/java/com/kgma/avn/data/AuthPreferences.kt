@@ -47,6 +47,8 @@ class AuthPreferences(private val context: Context) {
         val CACHED_WIDGET_MARKS = stringPreferencesKey("cached_widget_marks")
         val LIVE_TRANSLATE_ENABLED = booleanPreferencesKey("live_translate_enabled")
         val LIVE_TRANSLATE_CACHE = stringPreferencesKey("live_translate_cache")
+        val MATERIAL_YOU_ENABLED = booleanPreferencesKey("material_you_enabled")
+        val WIDGET_MATERIAL_YOU = booleanPreferencesKey("widget_material_you")
     }
 
     suspend fun getSavedCredentials(): Triple<String, String, Boolean> {
@@ -323,6 +325,26 @@ class AuthPreferences(private val context: Context) {
     suspend fun saveLiveTranslateCache(cache: Map<String, String>) {
         context.avnDataStore.edit { prefs ->
             prefs[Keys.LIVE_TRANSLATE_CACHE] = json.encodeToString(cache)
+        }
+    }
+
+    suspend fun isMaterialYouEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.MATERIAL_YOU_ENABLED] ?: false
+    }
+
+    suspend fun setMaterialYouEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.MATERIAL_YOU_ENABLED] = enabled
+        }
+    }
+
+    suspend fun isWidgetMaterialYouEnabled(): Boolean {
+        return context.avnDataStore.data.first()[Keys.WIDGET_MATERIAL_YOU] ?: false
+    }
+
+    suspend fun setWidgetMaterialYouEnabled(enabled: Boolean) {
+        context.avnDataStore.edit { prefs ->
+            prefs[Keys.WIDGET_MATERIAL_YOU] = enabled
         }
     }
 }
