@@ -85,12 +85,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val vm: AvnViewModel = viewModel()
             val themeMode by vm.themeMode.collectAsState()
+            val materialYouEnabled by vm.materialYouEnabled.collectAsState()
             val isDark = when (themeMode) {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
             }
-            AvnKgmaTheme(darkTheme = isDark) {
+            AvnKgmaTheme(darkTheme = isDark, dynamicColor = materialYouEnabled) {
                 val openNotifications = intent?.getBooleanExtra("open_notifications", false) == true
                 val openTab = intent?.getIntExtra("open_tab", 0)?.coerceIn(0, 3) ?: 0
                 AvnAppRoot(
