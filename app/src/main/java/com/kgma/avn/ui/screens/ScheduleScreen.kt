@@ -82,11 +82,17 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
     val weekMonday by viewModel.scheduleWeekMonday.collectAsState()
     val selectedDate by viewModel.scheduleSelectedDate.collectAsState()
     val isLoading by viewModel.isLoadingSchedule.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
 
     var selectedRange by remember { mutableStateOf(ScheduleRange.THREE_DAYS) }
 
     LaunchedEffect(Unit) {
         if (dir == null) viewModel.loadKgmaDirectory()
+    }
+
+    if (isLoading && dir == null && lessons.isEmpty()) {
+        com.kgma.avn.ui.components.TabLoadingScreen(message = str.refreshing, blurEnabled = blurEnabled)
+        return
     }
 
     val today = LocalDate.now()
@@ -273,7 +279,15 @@ fun ScheduleScreen(viewModel: AvnViewModel) {
             }
         }
 
-        if (groupedByDate.isEmpty() && !isLoading) {
+        if (groupedByDate.isEmpty() && isLoading) {
+            item("loading") {
+                com.kgma.avn.ui.components.TabLoadingScreen(
+                    message = str.refreshing,
+                    blurEnabled = blurEnabled,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 48.dp)
+                )
+            }
+        } else if (groupedByDate.isEmpty() && !isLoading) {
             val rangeDesc = when (selectedRange) {
                 ScheduleRange.THREE_DAYS -> "Today + Next 2 Days"
                 ScheduleRange.WEEK_BROWSER -> "${weekMonday.format(shortFmt)} – ${weekMonday.plusDays(6).format(shortFmt)}, ${weekMonday.year}"

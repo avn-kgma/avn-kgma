@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.kgma.avn.api.JournalEntry
 import com.kgma.avn.api.VmOption
 import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.ui.components.TabLoadingScreen
 import com.kgma.avn.util.AppLanguage
 import com.kgma.avn.util.AppStrings
 import com.kgma.avn.util.Translator
@@ -94,6 +95,7 @@ fun JournalScreen(viewModel: AvnViewModel) {
     val teachers by viewModel.vmTeachers.collectAsState()
     val entries by viewModel.vmJournal.collectAsState()
     val isLoading by viewModel.isLoadingJournal.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
 
     val selectedDate by viewModel.vmSelectedDate.collectAsState()
     val dateMarks by viewModel.vmDateMarks.collectAsState()
@@ -126,10 +128,18 @@ fun JournalScreen(viewModel: AvnViewModel) {
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        viewModel.ensureVmJournalLoaded()
+    }
     androidx.compose.runtime.LaunchedEffect(subjectModeSignal) {
         if (subjectModeSignal > 0) {
             journalMode = JournalMode.BY_SUBJECT
         }
+    }
+
+    if (isLoading && years.isEmpty()) {
+        TabLoadingScreen(message = str.refreshing, blurEnabled = blurEnabled)
+        return
     }
 
     val filteredEntries = remember(entries, markFilter) {

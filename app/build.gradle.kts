@@ -13,8 +13,8 @@ android {
         applicationId = "com.kgma.avn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 137
-        versionName = "1.3.7"
+        versionCode = 138
+        versionName = "1.3.8"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,6 +57,6 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
-
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation(libs.junit)
 }

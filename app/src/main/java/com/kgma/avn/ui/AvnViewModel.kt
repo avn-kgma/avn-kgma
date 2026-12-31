@@ -341,6 +341,22 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun formatFetchError(err: Throwable): String {
+        val isUnreachable = err is java.net.UnknownHostException ||
+            err is java.net.ConnectException ||
+            err is java.net.SocketTimeoutException ||
+            err is javax.net.ssl.SSLException ||
+            err.cause is java.net.UnknownHostException ||
+            err.cause is java.net.ConnectException ||
+            err.cause is java.net.SocketTimeoutException
+        return if (isUnreachable) {
+            if (_language.value == AppLanguage.RU) "Сайт недоступен. Проверьте подключение."
+            else "Website is unreachable. Please check again later."
+        } else {
+            err.message ?: if (_language.value == AppLanguage.RU) "Ошибка загрузки" else "Fetch failed"
+        }
+    }
+
     fun refresh() {
         lastAutoCheckedSemKey = ""
         val id = _savedId.value
@@ -352,11 +368,17 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 _isLoading.value = true
                 api.fetchAllDashboardData()
                     .onSuccess {
-                        _dashboard.value = it
-                        prefs.saveCachedDashboard(it)
-                        _statusMessage.value = "Refreshed!"
+                        val hasData = it.profile.fio.isNotBlank() || it.scores.isNotEmpty() ||
+                            it.contracts.isNotEmpty() || it.orders.isNotEmpty()
+                        if (hasData) {
+                            _dashboard.value = it
+                            prefs.saveCachedDashboard(it)
+                            _statusMessage.value = "Refreshed!"
+                        } else {
+                            _statusMessage.value = "No data returned from server"
+                        }
                     }
-                    .onFailure { _statusMessage.value = "Refresh failed: ${it.message}" }
+                    .onFailure { _statusMessage.value = "Refresh failed: ${formatFetchError(it)}" }
                 _isLoading.value = false
             }
         }
@@ -374,14 +396,20 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             }
             _isLoading.value = false
             res.onSuccess { data ->
-                prefs.saveCachedDashboardFor(id, data)
-                if (activeAccountId.value == id || activeAccountId.value.isBlank()) {
-                    _dashboard.value = data
-                    initVmJournal(id, pass)
+                val hasData = data.profile.fio.isNotBlank() || data.scores.isNotEmpty() ||
+                    data.contracts.isNotEmpty() || data.orders.isNotEmpty()
+                if (hasData) {
+                    prefs.saveCachedDashboardFor(id, data)
+                    if (activeAccountId.value == id || activeAccountId.value.isBlank()) {
+                        _dashboard.value = data
+                        initVmJournal(id, pass, showError = showToast)
+                    }
+                    if (showToast) _statusMessage.value = "Updated!"
+                } else if (showToast) {
+                    _statusMessage.value = "No data returned from server"
                 }
-                if (showToast) _statusMessage.value = "Updated!"
             }.onFailure { err ->
-                if (showToast) _statusMessage.value = "Refresh error: ${err.message}"
+                _statusMessage.value = "Refresh error: ${formatFetchError(err)}"
             }
         }
     }
@@ -514,15 +542,45 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         return groups.maxByOrNull { it.rate }?.idGroup ?: groups.firstOrNull()?.idGroup ?: 0
     }
 
-    private fun initVmJournal(id: String, pass: String) {
-        viewModelScope.launch {
-            if (vmApi.currentUserId == 0) {
-                if (vmApi.login(id, pass).isFailure) return@launch
+    private suspend fun <T> withVmAuth(block: suspend () -> T): T {
+        val id = _savedId.value
+        val pass = _savedPassword.value
+        if (vmApi.currentUserId == 0 && id.isNotBlank() && pass.isNotBlank()) {
+            vmApi.login(id, pass)
+        }
+        return try {
+            block()
+        } catch (e: Throwable) {
+            val is401 = e.message?.contains("401") == true
+            if (is401 && id.isNotBlank() && pass.isNotBlank() && vmApi.login(id, pass).isSuccess) {
+                block()
+            } else {
+                throw e
             }
+        }
+    }
+
+    fun ensureVmJournalLoaded() {
+        if (vmYears.value.isNotEmpty() || isLoadingJournal.value) return
+        val id = _savedId.value
+        val pass = _savedPassword.value
+        if (id.isNotBlank() && pass.isNotBlank()) {
+            initVmJournal(id, pass, showError = true)
+        }
+    }
+
+    private fun initVmJournal(id: String, pass: String, showError: Boolean = false) {
+        viewModelScope.launch {
             isLoadingJournal.value = true
             runCatching {
-                val years = vmApi.getYears()
-                val ws = vmApi.getHalfYears()
+                if (vmApi.currentUserId == 0) {
+                    val loginRes = vmApi.login(id, pass)
+                    if (loginRes.isFailure) {
+                        throw loginRes.exceptionOrNull() ?: IllegalStateException("LMS unavailable")
+                    }
+                }
+                val years = withVmAuth { vmApi.getYears() }
+                val ws = withVmAuth { vmApi.getHalfYears() }
                 vmYears.value = years
                 vmHalfYears.value = ws
                 val defYear = years.firstOrNull { it.isDefault } ?: years.firstOrNull()
@@ -531,6 +589,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 selHalfYear.value = defWs
                 if (defYear != null && defWs != null) {
                     loadSemesters(defYear.id, defWs.id)
+                }
+            }.onFailure { err ->
+                if (showError) {
+                    _statusMessage.value = "Journal unavailable: ${formatFetchError(err)}"
                 }
             }
             isLoadingJournal.value = false
@@ -572,10 +634,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         if (gId == 0) return
         isLoadingJournal.value = true
         runCatching {
-            val sems = vmApi.getSemesters(yearId, wsId, gId)
+            val sems = withVmAuth { vmApi.getSemesters(yearId, wsId, gId) }
             vmSemesters.value = sems
             sems.firstOrNull()?.let { selectVmSemester(it) }
-        }
+        }.onFailure { _statusMessage.value = "Journal unavailable: ${formatFetchError(it)}" }
         isLoadingJournal.value = false
     }
 
@@ -594,7 +656,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingJournal.value = true
             runCatching {
-                val discs = vmApi.getDisciplines(yr.id, ws.id, gId, option.id)
+                val discs = withVmAuth { vmApi.getDisciplines(yr.id, ws.id, gId, option.id) }
                 vmDisciplines.value = discs
                 discs.firstOrNull()?.let { selectVmDiscipline(it) }
                 if (discs.isNotEmpty()) refreshMarksWidget()
@@ -603,7 +665,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                     lastAutoCheckedSemKey = semKey
                     checkMarkUpdates(silent = true)
                 }
-            }
+            }.onFailure { _statusMessage.value = "Journal unavailable: ${formatFetchError(it)}" }
             isLoadingJournal.value = false
         }
     }
@@ -622,10 +684,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingJournal.value = true
             runCatching {
-                val types = vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, option.id)
+                val types = withVmAuth { vmApi.getLessonTypes(yr.id, ws.id, gId, sem.id, option.id) }
                 vmLessonTypes.value = types
                 types.firstOrNull()?.let { selectVmLessonType(it) }
-            }
+            }.onFailure { _statusMessage.value = "Journal unavailable: ${formatFetchError(it)}" }
             isLoadingJournal.value = false
         }
     }
@@ -643,10 +705,10 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingJournal.value = true
             runCatching {
-                val teachers = vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, option.id)
+                val teachers = withVmAuth { vmApi.getTeachers(yr.id, ws.id, gId, sem.id, disc.id, option.id) }
                 vmTeachers.value = teachers
                 teachers.firstOrNull()?.let { selectVmTeacher(it) }
-            }
+            }.onFailure { _statusMessage.value = "Journal unavailable: ${formatFetchError(it)}" }
             isLoadingJournal.value = false
         }
     }
@@ -662,8 +724,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingJournal.value = true
             runCatching {
-                vmJournal.value = vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, option.id)
-            }
+                vmJournal.value = withVmAuth { vmApi.getJournal(yr.id, ws.id, gId, sem.id, disc.id, lt.id, option.id) }
+            }.onFailure { _statusMessage.value = "Journal unavailable: ${formatFetchError(it)}" }
             isLoadingJournal.value = false
         }
     }
@@ -680,7 +742,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                         selectKgmaFaculty(f.id, f.name)
                     }
                 }
-                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+                .onFailure { _statusMessage.value = "Schedule error: ${formatFetchError(it)}" }
             isLoadingSchedule.value = false
         }
     }
@@ -740,7 +802,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                         ClassReminderReceiver.scheduleNext(getApplication(), it, _language.value)
                     }
                 }
-                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+                .onFailure { _statusMessage.value = "Schedule error: ${formatFetchError(it)}" }
             isLoadingSchedule.value = false
         }
     }
@@ -754,7 +816,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
             isLoadingSchedule.value = true
             runCatching { kgmaApi.fetchScheduleForWeek(groupId, monday) }
                 .onSuccess { kgmaLessons.value = it }
-                .onFailure { _statusMessage.value = "Schedule error: ${it.message}" }
+                .onFailure { _statusMessage.value = "Schedule error: ${formatFetchError(it)}" }
             isLoadingSchedule.value = false
         }
     }
@@ -818,15 +880,12 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             isLoadingJournal.value = true
             try {
-                if (vmApi.currentUserId == 0) {
-                    val id = _savedId.value
-                    val pass = _savedPassword.value
-                    if (id.isNotBlank() && pass.isNotBlank()) {
-                        vmApi.login(id, pass)
-                    }
+                val years = vmYears.value.ifEmpty {
+                    withVmAuth { vmApi.getYears() }.also { vmYears.value = it }
                 }
-                val years = vmYears.value.ifEmpty { vmApi.getYears().also { vmYears.value = it } }
-                val halfYears = vmHalfYears.value.ifEmpty { vmApi.getHalfYears().also { vmHalfYears.value = it } }
+                val halfYears = vmHalfYears.value.ifEmpty {
+                    withVmAuth { vmApi.getHalfYears() }.also { vmHalfYears.value = it }
+                }
                 val curYear = selYear.value ?: years.firstOrNull { it.isDefault } ?: years.firstOrNull()
                 val curWs = selHalfYear.value ?: halfYears.firstOrNull { it.isDefault } ?: halfYears.firstOrNull()
 
@@ -846,7 +905,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                         val sems = if (yr.id == selYear.value?.id && ws.id == selHalfYear.value?.id && vmSemesters.value.isNotEmpty()) {
                             vmSemesters.value
                         } else {
-                            runCatching { vmApi.getSemesters(yr.id, ws.id, gId) }.getOrElse { emptyList() }
+                            runCatching { withVmAuth { vmApi.getSemesters(yr.id, ws.id, gId) } }.getOrElse { emptyList() }
                         }
                         val orderedSems = if (semNum != null) {
                             val matching = sems.filter { Regex("\\d+").find(it.label)?.value == semNum }
@@ -858,7 +917,7 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                             val discs = if (yr.id == selYear.value?.id && ws.id == selHalfYear.value?.id && sem.id == selSemester.value?.id && vmDisciplines.value.isNotEmpty()) {
                                 vmDisciplines.value
                             } else {
-                                runCatching { vmApi.getDisciplines(yr.id, ws.id, gId, sem.id) }.getOrElse { emptyList() }
+                                runCatching { withVmAuth { vmApi.getDisciplines(yr.id, ws.id, gId, sem.id) } }.getOrElse { emptyList() }
                             }
                             val m = matchDiscipline(discs, subjectName)
                             if (m != null) {
@@ -877,6 +936,8 @@ class AvnViewModel(application: Application) : AndroidViewModel(application) {
                 if (!found) {
                     _statusMessage.value = "Could not find $subjectName in Journal"
                 }
+            } catch (e: Throwable) {
+                _statusMessage.value = "Journal error: ${e.message}"
             } finally {
                 isLoadingJournal.value = false
             }

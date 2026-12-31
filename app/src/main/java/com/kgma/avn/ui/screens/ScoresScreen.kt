@@ -40,11 +40,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kgma.avn.ui.AvnViewModel
+import com.kgma.avn.ui.components.TabLoadingScreen
+import com.kgma.avn.util.AppStrings
 import java.util.Locale
 
 @Composable
 fun ScoresScreen(viewModel: AvnViewModel) {
     val data by viewModel.dashboard.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val blurEnabled by viewModel.blurEnabled.collectAsState()
+    val lang by viewModel.language.collectAsState()
+    val str = AppStrings.of(lang)
+    if (isLoading && data.scores.isEmpty()) {
+        TabLoadingScreen(message = str.refreshing, blurEnabled = blurEnabled)
+        return
+    }
     val years = remember(data.scores) {
         listOf("All") + data.scores.map { it.year }.filter { it.isNotBlank() }.distinct()
     }
